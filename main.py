@@ -4,7 +4,7 @@ All configuration and services are persisted in SQLite (database.py).
 Monitors are dynamically discovered and instantiated from monitors package.
 """
 
-__version__ = "2.6.7"
+__version__ = "2.7.0"
 
 import asyncio
 import base64
@@ -298,6 +298,70 @@ async def health():
     return {"status": "ok", "version": __version__}
 
 
+def _is_private_or_lan_ip(ip_str: str) -> bool:
+    if not ip_str:
+        return False
+    clean = ip_str.split("%", 1)[0].strip()
+    if clean.startswith("[") and clean.endswith("]"):
+        clean = clean[1:-1]
+    try:
+        addr = ipaddress.ip_address(clean)
+        if addr.is_private or addr.is_loopback or addr.is_link_local:
+            return True
+        if isinstance(addr, ipaddress.IPv4Address) and addr in ipaddress.ip_network("100.64.0.0/10"):
+            return True
+        return False
+    except ValueError:
+        return False
+
+
+def _is_private_host(host_str: str) -> bool:
+    if not host_str:
+        return False
+    h = host_str.split(":", 1)[0].lower().strip()
+    if h in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+        return True
+    if h.endswith((".local", ".lan", ".internal")):
+        return True
+    return _is_private_or_lan_ip(h)
+
+
+@app.get("/api/ping")
+async def network_ping(request: Request):
+    """轻量网络环境感知与往返延迟测速探针。"""
+    xff = request.headers.get("x-forwarded-for", "")
+    x_real = request.headers.get("x-real-ip", "")
+    client_ip = (
+        xff.split(",")[0].strip()
+        if xff
+        else (x_real.strip() or (request.client.host if request.client else ""))
+    )
+    host_hdr = request.headers.get("host", "")
+
+    host_is_lan = _is_private_host(host_hdr)
+    ip_is_lan = _is_private_or_lan_ip(client_ip)
+    # 存在外网反代头且访问域名为公网域名时判定为外网
+    if host_hdr and not host_is_lan:
+        is_lan = False
+        reason = "访问域名"
+    elif xff and not ip_is_lan:
+        is_lan = False
+        reason = "来访 IP"
+    else:
+        is_lan = ip_is_lan or host_is_lan
+        reason = "来访 IP" if ip_is_lan else "本地访问"
+
+    return {
+        "ok": True,
+        "client_ip": client_ip,
+        "host": host_hdr.split(":", 1)[0],
+        "is_lan": is_lan,
+        "detected_mode": "lan" if is_lan else "wan",
+        "reason": reason,
+        "server_ts": int(time.time() * 1000),
+    }
+
+
 # ── Weather API (功能 4: 10 分钟缓存与独立请求 Client) ─────────────────
 
 _weather_cache = {"ts": 0, "data": None}
@@ -335,19 +399,40 @@ async def get_weather():
     try:
         url = (
             f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-            f"&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
-            f"&daily=temperature_2m_max,temperature_2m_min&timezone=Asia%2FShanghai&forecast_days=1"
+            f"&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m"
+            f"&hourly=temperature_2m&daily=temperature_2m_max,temperature_2m_min"
+            f"&timezone=Asia%2FShanghai&forecast_days=2"
         )
         async with httpx.AsyncClient(timeout=8.0, verify=False, follow_redirects=True) as cli:
             r = await cli.get(url)
             j = r.json()
             cur = j.get("current", {})
             daily = j.get("daily", {})
+            hourly = j.get("hourly", {})
             code = cur.get("weather_code", 0)
             wx_icon, wx_text = _wmo(code)
+
+            # 提取未来 12 小时整点温度走势
+            h_times = hourly.get("time") or []
+            h_temps = hourly.get("temperature_2m") or []
+            now_hour_prefix = time.strftime("%Y-%m-%dT%H:00")
+            start_idx = 0
+            for idx, ts in enumerate(h_times):
+                if ts >= now_hour_prefix:
+                    start_idx = idx
+                    break
+            hourly_points = []
+            for ts, tv in zip(h_times[start_idx:start_idx + 12], h_temps[start_idx:start_idx + 12]):
+                if tv is not None:
+                    hourly_points.append({
+                        "hour": ts.split("T")[-1][:5] if "T" in ts else ts[-5:],
+                        "temp": round(float(tv), 1),
+                    })
+
             data = {
                 "ok": True,
                 "temp": round(cur.get("temperature_2m", 0), 1),
+                "apparent": round(cur.get("apparent_temperature", cur.get("temperature_2m", 0)), 1),
                 "humidity": cur.get("relative_humidity_2m"),
                 "wind": cur.get("wind_speed_10m"),
                 "code": code,
@@ -355,6 +440,7 @@ async def get_weather():
                 "text": wx_text,
                 "high": round((daily.get("temperature_2m_max") or [0])[0], 1),
                 "low":  round((daily.get("temperature_2m_min") or [0])[0], 1),
+                "hourly": hourly_points,
                 "updated": int(now),
             }
             _weather_cache.update(ts=now, data=data)
@@ -1852,6 +1938,10 @@ async def handle_services(request: Request, action: str = Query(...)):
         else:
             favicon_val = None
 
+        open_mode_val = body.get("open_mode")
+        if open_mode_val not in (None, "new_tab", "modal", "same_tab"):
+            open_mode_val = "new_tab"
+
         updates = {
             "name": body.get("name"),
             "icon": body.get("icon", ""),
@@ -1862,6 +1952,7 @@ async def handle_services(request: Request, action: str = Query(...)):
             "protocol": proto_val,
             "stat_source": body.get("stat_source", ""),
             "category": body.get("category"),
+            "open_mode": open_mode_val,
         }
         if favicon_val is not None:
             updates["favicon"] = favicon_val
@@ -1992,6 +2083,10 @@ async def handle_services(request: Request, action: str = Query(...)):
             elif url_val.startswith("http://"):
                 proto_val = "http"
 
+        open_mode_val = body.get("open_mode") or "new_tab"
+        if open_mode_val not in ("new_tab", "modal", "same_tab"):
+            open_mode_val = "new_tab"
+
         new_item = {
             "id": str(uuid.uuid4()),
             "port": port_val,
@@ -2004,6 +2099,7 @@ async def handle_services(request: Request, action: str = Query(...)):
             "wan_url": body.get("wan_url", ""),
             "favicon": body.get("favicon", ""),
             "stat_source": body.get("stat_source", ""),
+            "open_mode": open_mode_val,
             "visible": 1,
             "sort_order": count,
         }

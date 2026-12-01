@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NAS 服务导航 v2.6.7</title>
+  <title>NAS 服务导航 v2.7.0</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
   <link rel="manifest" href="/manifest.json">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1036,12 +1036,26 @@
     }
     .bg-layer img {
       position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-      object-fit: cover; opacity: 0; transition: opacity 1.5s ease-in-out;
+      object-fit: cover; opacity: 0; transition: opacity 1.5s ease-in-out, filter 0.25s ease, transform 0.25s ease;
+      filter: blur(var(--bg-blur, 0px));
+      transform: scale(var(--bg-blur-scale, 1));
     }
     .bg-layer img.active { opacity: 1; }
     .bg-layer::after {
       content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
       background: rgba(15, 17, 23, 0.8);
+      transition: background 0.25s ease;
+    }
+    body.custom-bg-veil .bg-layer::after {
+      background: rgba(7, 10, 18, var(--bg-overlay-alpha, 0.55)) !important;
+    }
+    body.theme-light.custom-bg-veil .bg-layer::after,
+    body.theme-atelier.custom-bg-veil .bg-layer::after {
+      background: rgba(244, 246, 250, var(--bg-overlay-alpha, 0.55)) !important;
+    }
+    body.no-glass-blur * {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
     }
     body.no-bg-image .bg-layer {
       display: none !important;
@@ -2843,13 +2857,28 @@
 
     /* ─── 功能 4: 时钟天气卡片 ─── */
     .clock-weather {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-left: 10px;
+      user-select: none;
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      padding: 5px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .clock-weather:hover {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: var(--border);
+    }
+    .cw-main {
       display: flex;
       flex-direction: column;
       align-items: flex-end;
       gap: 2px;
-      margin-left: 10px;
-      user-select: none;
-      font-variant-numeric: tabular-nums;
     }
     .cw-time {
       font-size: 18px;
@@ -2863,13 +2892,67 @@
       color: var(--text-muted);
       display: flex;
       gap: 6px;
+      white-space: nowrap;
     }
     #cwWx {
       color: var(--accent-cyan);
-      cursor: pointer;
+    }
+    .cw-spark {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      padding-left: 10px;
+      border-left: 1px solid var(--border);
+    }
+    .cw-spark svg {
+      width: 78px;
+      height: 24px;
+      overflow: visible;
+    }
+    .cw-spark-range {
+      font-size: 10px;
+      color: var(--text-muted);
+      line-height: 1;
+      white-space: nowrap;
+    }
+    .wx-detail-popup {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      width: 280px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      z-index: 1200;
+      display: none;
+      cursor: default;
+    }
+    .wx-detail-popup.open { display: block; }
+    .wx-detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .wx-detail-cell {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 8px;
+      display: flex;
+      justify-content: space-between;
     }
     @media (max-width: 768px) {
-      .clock-weather { display: none; }
+      .clock-weather { display: none !important; }
+      .cw-spark { display: none; }
+      .cs-hide-sm { display: none !important; }
     }
 
     /* ─── 功能 7: 右键快捷菜单 ─── */
@@ -3173,6 +3256,270 @@
       max-width: 110px;
     }
 
+    /* ─── v2.7.0 新增: 网络状态感知胶囊 / 页内小窗 / 命令面板 / 快捷键弹窗 ─── */
+    .net-pill-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+      transition: all 0.18s;
+      white-space: nowrap;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .net-pill-wrap:hover {
+      border-color: var(--accent-blue);
+      color: var(--text-primary);
+    }
+    .net-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 6px #10b981;
+      flex-shrink: 0;
+    }
+    .net-pill-wrap.is-wan .net-dot {
+      background: var(--accent-blue);
+      box-shadow: 0 0 6px var(--accent-blue);
+    }
+    .net-pill-wrap.is-locked {
+      border-style: dashed;
+      border-color: var(--accent-orange, #f59e0b);
+    }
+    .net-rtt {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .net-reset-btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      margin-left: 2px;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.16);
+      color: #fbbf24;
+      font-size: 10.5px;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      cursor: pointer;
+    }
+    .net-reset-btn:hover { background: rgba(245, 158, 11, 0.28); }
+
+    .kbd-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    /* 页内小窗 (iframe 弹窗) */
+    .iframe-modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2500;
+      background: rgba(5, 8, 15, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .iframe-modal-overlay.open { display: flex; }
+    .iframe-modal-box {
+      width: min(1240px, 94vw);
+      height: min(840px, 88vh);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: width 0.2s ease, height 0.2s ease;
+    }
+    .iframe-modal-box.maximized {
+      width: 98vw;
+      height: 95vh;
+    }
+    .iframe-modal-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+    }
+    .iframe-modal-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      min-width: 0;
+    }
+    .iframe-modal-url {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 44vw;
+    }
+    .iframe-modal-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .iframe-modal-frame {
+      flex: 1;
+      width: 100%;
+      border: 0;
+      background: #fff;
+    }
+    .iframe-modal-foot {
+      padding: 4px 14px;
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--bg-card);
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    /* 命令面板 (⌘K) */
+    .cmd-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2600;
+      background: rgba(5, 8, 15, 0.65);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: none;
+      align-items: flex-start;
+      justify-content: center;
+      padding-top: min(14vh, 120px);
+    }
+    .cmd-overlay.open { display: flex; }
+    .cmd-box {
+      width: min(620px, 92vw);
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .cmd-input-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .cmd-input-row input {
+      flex: 1;
+      background: transparent;
+      border: 0;
+      outline: none;
+      color: var(--text-primary);
+      font-size: 15px;
+    }
+    .cmd-list {
+      max-height: min(56vh, 420px);
+      overflow-y: auto;
+      padding: 6px;
+    }
+    .cmd-group-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      padding: 6px 10px 4px;
+    }
+    .cmd-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.12s;
+    }
+    .cmd-item:hover, .cmd-item.selected {
+      background: rgba(59, 130, 246, 0.18);
+    }
+    .cmd-item-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .cmd-item-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cmd-item-sub {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .cmd-footer {
+      padding: 8px 14px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      background: var(--bg-card);
+    }
+
+    /* 快捷键帮助弹窗 (?) */
+    .shortcut-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .shortcut-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+
   </style>
 </head>
 <body class="theme-dark">
@@ -3228,16 +3575,28 @@
         </div>
       </div>
 
-      <!-- 时钟与天气卡片 -->
-      <div class="clock-weather" id="clockWeather">
-        <div class="cw-time" id="cwTime">--:--</div>
-        <div class="cw-sub">
-          <span id="cwDate">--月--日 星期-</span>
-          <span id="cwWx">☀️ 正在获取天气...</span>
+      <!-- 时钟与天气卡片 (支持纯 SVG 温度折线与详情浮层) -->
+      <div class="clock-weather" id="clockWeather" title="点击查看今日详细气象信息">
+        <div class="cw-main">
+          <div class="cw-time" id="cwTime">--:--</div>
+          <div class="cw-sub">
+            <span id="cwDate">--月--日 星期-</span>
+            <span id="cwWx">☀️ 正在获取天气...</span>
+          </div>
         </div>
+        <div class="cw-spark" id="cwSpark" style="display:none"></div>
+        <div class="wx-detail-popup" id="wxDetailPopup" onclick="event.stopPropagation()"></div>
       </div>
 
       <div class="toolbar-actions">
+        <div class="net-pill-wrap" id="netStatusPill" title="正在检测网络环境...">
+          <span class="net-dot"></span>
+          <span id="netStatusLabel">检测中</span>
+          <span class="net-rtt" id="netStatusRtt"></span>
+          <span class="net-reset-btn" id="netResetAutoBtn" style="display:none" title="点击恢复按来访IP/域名自动识别">自动</span>
+        </div>
+        <button class="toolbar-btn" id="toolbarCmdBtn" title="打开全局命令面板 (Ctrl+K / ⌘K)">⌘K</button>
+        <button class="toolbar-btn" id="toolbarHelpBtn" title="查看键盘快捷键 (?)">?</button>
         <button class="toolbar-btn" id="musicCardToggle" title="打开弹窗音乐播放器">🎵 飞牛音乐</button>
         <a href="/nvr" target="_blank" class="toolbar-btn" title="查看 EasyNVR 实时监控中心 (新标签页打开)">📹 NVR 监控</a>
         <button class="toolbar-btn" id="toolbarLogsBtn" title="查看运行与排查日志">📋 运行日志</button>
@@ -3348,7 +3707,47 @@
                   当前模式: Bing 每日壁纸
                 </div>
               </div>
+
+              <!-- 壁纸模糊度与暗角遮罩微调 (v2.7.0) -->
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px;background:var(--bg-secondary);border-radius:6px;border:1px solid var(--border)">
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-secondary);margin-bottom:4px">
+                    <span>🌫️ 壁纸模糊度</span>
+                    <span id="bgBlurVal" style="color:var(--accent-blue);font-family:monospace">0 px</span>
+                  </div>
+                  <input type="range" id="settingBgBlur" min="0" max="24" step="1" value="0" style="width:100%;cursor:pointer">
+                </div>
+                <div>
+                  <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-secondary);margin-bottom:4px">
+                    <span>🕶️ 背景暗度遮罩 <a href="javascript:void(0)" id="btnResetBgOverlay" style="color:var(--accent-cyan);font-size:10.5px;margin-left:4px">跟随主题</a></span>
+                    <span id="bgOverlayVal" style="color:var(--accent-blue);font-family:monospace">主题默认</span>
+                  </div>
+                  <input type="range" id="settingBgOverlay" min="0" max="85" step="5" value="55" style="width:100%;cursor:pointer">
+                </div>
+              </div>
             </div>
+          </div>
+
+          <div class="setting-item setting-row-item">
+            <div class="setting-item-header">
+              <div class="setting-label">💎 全局液态玻璃特效 (Backdrop Blur)</div>
+              <div class="setting-desc">卡片、弹窗与角标的毛玻璃透视效果（老旧平板或卡顿时可关闭提升帧率）</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingGlassBlur" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item setting-row-item">
+            <div class="setting-item-header">
+              <div class="setting-label">🟢 顶栏网络环境与延迟胶囊</div>
+              <div class="setting-desc">实时显示内网/外网来源、往返延迟 (ms) 并支持一键手动切换测试</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingShowNetBadge" checked>
+              <span class="toggle-slider"></span>
+            </label>
           </div>
 
           <div class="setting-item">
@@ -4182,6 +4581,14 @@
           </optgroup>
         </select>
       </div>
+      <div class="modal-field">
+        <label>卡片点击打开方式</label>
+        <select id="editOpenMode">
+          <option value="new_tab">🔗 新标签页打开 (默认)</option>
+          <option value="modal">🪟 页内小窗口打开 (iframe 弹窗预览)</option>
+          <option value="same_tab">↪️ 当前标签页直接跳转</option>
+        </select>
+      </div>
       <div class="modal-actions">
         <button class="admin-btn admin-btn-secondary" id="editCancel">取消</button>
         <button class="admin-btn admin-btn-primary" id="editSave">保存</button>
@@ -4301,6 +4708,14 @@
     }
 
     function isCurrentWanAccess() {
+      if (typeof GS !== 'undefined' && GS.net) {
+        if (GS.net.mode === 'lan') return false;
+        if (GS.net.mode === 'wan') return true;
+        if (GS.net.detected === 'wan') {
+          if (currentUI && currentUI.enable_wan_replace === false) return false;
+          return true;
+        }
+      }
       if (currentUI && currentUI.enable_wan_replace === false) return false;
       const cur = location.hostname;
       if (cur && !isLocalOrPrivateHost(cur)) return true;
@@ -4319,7 +4734,8 @@
       if (cur && !isLocalOrPrivateHost(cur)) {
         return cur;
       }
-      return '';
+      // 即使处于局域网中手动锁定测试外网模式，也回退到已填 wan_domain 或当前域名
+      return cur || '';
     }
 
     function adaptServiceUrl(rawUrl) {
@@ -4419,7 +4835,7 @@
     // 网页加载时立即执行鉴权验证
     checkAuthStartup();
 
-    // 全局状态管理中心 (v2.6.0)
+    // 全局状态管理中心 (v2.7.0)
     const GS = {
       stats: {},
       statsAt: 0,
@@ -4428,7 +4844,15 @@
       curPage: 'all',
       host: {},
       notes: [],
-      activeCtxSid: null
+      activeCtxSid: null,
+      weather: null,
+      net: {
+        detected: 'lan',
+        mode: localStorage.getItem('nas_net_mode') || 'auto',
+        rtt: null,
+        reason: '本地访问',
+        clientIp: ''
+      }
     };
 
     let allServices = [];
@@ -4560,6 +4984,31 @@
       if (elLiveBanner && !showLiveBanner) elLiveBanner.style.display = 'none';
       const elSetLiveBanner = document.getElementById('settingShowLiveBanner');
       if (elSetLiveBanner) elSetLiveBanner.checked = showLiveBanner;
+
+      // 10. 全局液态玻璃特效开关 + 顶栏网络状态徽章
+      const glassBlur = ui.glass_blur !== false;
+      document.body.classList.toggle('no-glass-blur', !glassBlur);
+      const elGlassBlur = document.getElementById('settingGlassBlur');
+      if (elGlassBlur) elGlassBlur.checked = glassBlur;
+
+      const showNetBadge = ui.show_net_badge !== false;
+      const elNetPill = document.getElementById('netStatusPill');
+      if (elNetPill) elNetPill.style.display = showNetBadge ? 'inline-flex' : 'none';
+      const elSetNetBadge = document.getElementById('settingShowNetBadge');
+      if (elSetNetBadge) elSetNetBadge.checked = showNetBadge;
+
+      // 11. 壁纸模糊度与暗度遮罩微调
+      const bgBlur = (ui.bg_blur !== undefined && ui.bg_blur !== null) ? Number(ui.bg_blur) : 0;
+      const bgOverlay = (ui.bg_overlay !== undefined && ui.bg_overlay !== null && ui.bg_overlay !== '') ? Number(ui.bg_overlay) : null;
+      applyBgVisualEffects(bgBlur, bgOverlay);
+      const elBgBlur = document.getElementById('settingBgBlur');
+      const elBgBlurVal = document.getElementById('bgBlurVal');
+      if (elBgBlur) elBgBlur.value = bgBlur;
+      if (elBgBlurVal) elBgBlurVal.textContent = `${bgBlur} px`;
+      const elBgOv = document.getElementById('settingBgOverlay');
+      const elBgOvVal = document.getElementById('bgOverlayVal');
+      if (elBgOv) elBgOv.value = bgOverlay !== null ? bgOverlay : 55;
+      if (elBgOvVal) elBgOvVal.textContent = bgOverlay !== null ? `${bgOverlay}%` : '主题默认';
 
       document.getElementById('settingTheme').value = ui.theme || 'dark';
       const elQuickTheme = document.getElementById('quickThemeSelect');
@@ -6632,7 +7081,7 @@
         const ld = (st.load || []).map(x => Number(x).toFixed(2)).join('/');
         const memDetail = (st.mem_used_gb != null && st.mem_total_gb != null) ? ` (${st.mem_used_gb}/${st.mem_total_gb} GB)` : '';
         const title = `本机状态: CPU ${cpu} · 温度 ${tmp} · 内存 ${mem}${memDetail} · 负载 ${ld}`;
-        return `<span class="card-stat active" title="${escapeHtml(title)}"><span class="cs-dot"></span><span class="cs-val">CPU ${escapeHtml(cpu)}</span><span class="cs-sep"></span><span class="cs-val">${escapeHtml(tmp)}</span><span class="cs-sep"></span><span class="cs-val">内存 ${escapeHtml(mem)}</span></span>`;
+        return `<span class="card-stat active" title="${escapeHtml(title)}"><span class="cs-dot"></span><span class="cs-val"><span class="cs-hide-sm">CPU </span>${escapeHtml(cpu)}</span><span class="cs-sep"></span><span class="cs-val">${escapeHtml(tmp)}</span><span class="cs-sep"></span><span class="cs-val"><span class="cs-hide-sm">内存 </span>${escapeHtml(mem)}</span></span>`;
       }
 
       // 1. 爱快路由器 (实时下行/上行网络流量)
@@ -6868,9 +7317,54 @@
         const res = await fetch('/api/weather');
         const data = await res.json();
         const elWx = document.getElementById('cwWx');
+        const elSpark = document.getElementById('cwSpark');
+        const elPopup = document.getElementById('wxDetailPopup');
         if (!elWx) return;
         if (data.ok) {
+          GS.weather = data;
           elWx.textContent = `${data.icon || '☀️'} ${data.temp}°C ${data.text || ''}`;
+
+          // 纯 SVG 未来 12 小时温度折线图
+          const pts = Array.isArray(data.hourly) ? data.hourly : [];
+          if (elSpark && pts.length >= 2) {
+            const temps = pts.map(p => Number(p.temp));
+            const minT = Math.min(...temps);
+            const maxT = Math.max(...temps);
+            const span = Math.max(maxT - minT, 1);
+            const W = 78, H = 22, pad = 2;
+            const coords = temps.map((t, i) => {
+              const x = (i / (temps.length - 1)) * (W - pad * 2) + pad;
+              const y = H - pad - ((t - minT) / span) * (H - pad * 2);
+              return [x.toFixed(1), y.toFixed(1)];
+            });
+            const poly = coords.map(c => `${c[0]},${c[1]}`).join(' ');
+            const last = coords[coords.length - 1];
+            elSpark.innerHTML = `
+              <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
+                <polyline fill="none" stroke="var(--accent-cyan, #22d3ee)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="${poly}"/>
+                <circle cx="${last[0]}" cy="${last[1]}" r="2.2" fill="var(--accent-blue, #3b82f6)"/>
+              </svg>
+              <div class="cw-spark-range">${data.low}°~${data.high}°</div>
+            `;
+            elSpark.style.display = 'flex';
+          }
+
+          if (elPopup) {
+            const hourlyTags = pts.slice(0, 6).map(p => `<span style="font-size:11px;color:var(--text-muted)">${escapeHtml(p.hour)} <b>${p.temp}°</b></span>`).join(' · ');
+            elPopup.innerHTML = `
+              <div style="display:flex;align-items:center;justify-content:space-between">
+                <div style="font-size:20px;font-weight:700;color:var(--text-primary)">${data.icon || '☀️'} ${data.temp}°C <span style="font-size:13px;font-weight:500;color:var(--accent-cyan)">${escapeHtml(data.text || '')}</span></div>
+                <div style="font-size:11.5px;color:var(--text-muted)">${data.low}° ~ ${data.high}°</div>
+              </div>
+              <div class="wx-detail-grid">
+                <div class="wx-detail-cell"><span>体感温度</span><b>${data.apparent ?? data.temp}°C</b></div>
+                <div class="wx-detail-cell"><span>相对湿度</span><b>${data.humidity ?? '--'}%</b></div>
+                <div class="wx-detail-cell"><span>风速</span><b>${data.wind ?? '--'} km/h</b></div>
+                <div class="wx-detail-cell"><span>今日温差</span><b>${(Number(data.high) - Number(data.low)).toFixed(1)}°C</b></div>
+              </div>
+              ${hourlyTags ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);line-height:1.5">${hourlyTags}</div>` : ''}
+            `;
+          }
         } else {
           elWx.textContent = '🌤️ 天气服务已就绪';
         }
@@ -7226,6 +7720,13 @@
           if (act === 'open-new') {
             recordServiceHit(sid);
             window.open(url, '_blank');
+          } else if (act === 'open-modal') {
+            if (!url || url === 'javascript:void(0)') {
+              toast('该卡片暂无可嵌入预览的地址', 'warning');
+              return;
+            }
+            recordServiceHit(sid);
+            openServiceInModal(s, url);
           } else if (act === 'copy-url') {
             copyTextFallback(url);
           } else if (act === 'copy-ip') {
@@ -7409,7 +7910,8 @@
         const effectiveFallback = isFnosMusic ? (rawFnosMusicUrl || `http://${location.hostname}:5888/music/`) : '';
         const targetUrl = getServiceCardUrl(s, effectiveFallback);
         const validUrl = sanitizeUrl(targetUrl);
-        let href = validUrl ? `href="${escapeHtml(validUrl)}" target="_blank"` : 'href="javascript:void(0)"';
+        const openMode = s.open_mode || 'new_tab';
+        let href = validUrl ? (openMode === 'same_tab' ? `href="${escapeHtml(validUrl)}"` : `href="${escapeHtml(validUrl)}" target="_blank"`) : 'href="javascript:void(0)"';
         let clickAttr = '';
         let extBadge = '';
 
@@ -7420,13 +7922,18 @@
           if (musicWebUrl) {
             extBadge = `<a href="${escapeHtml(musicWebUrl)}" target="_blank" onclick="event.stopPropagation(); recordServiceHit('${escapeHtml(s.id || '')}')" class="card-external-badge" title="在新窗口打开飞牛音乐 Web 版">↗</a>`;
           }
+        } else if (validUrl && openMode === 'modal') {
+          clickAttr = `onclick="return handleServiceCardClick(event, '${escapeHtml(s.id || '')}')"`;
+        } else {
+          clickAttr = `onclick="recordServiceHit('${escapeHtml(s.id || '')}')"`;
         }
 
         const statBadgeHtml = buildCardStat(s);
         const cardTitleTip = (Number(s.click_count) > 0) ? ` · 累计访问: ${s.click_count}次` : '';
+        const modalBadgeTip = (!isFnosMusic && openMode === 'modal') ? ' [小窗模式]' : '';
 
         return `
-          <a class="service-card" id="${cardId}" data-sid="${escapeHtml(s.id || '')}" ${href} ${clickAttr} data-has-color="true" style="--card-rgb: ${cardRgb}; position:relative" title="${escapeHtml(s.name)}${cardTitleTip}" onmousedown="recordServiceHit('${escapeHtml(s.id || '')}')" onclick="recordServiceHit('${escapeHtml(s.id || '')}')">
+          <a class="service-card" id="${cardId}" data-sid="${escapeHtml(s.id || '')}" ${href} ${clickAttr} data-has-color="true" style="--card-rgb: ${cardRgb}; position:relative" title="${escapeHtml(s.name)}${modalBadgeTip}${cardTitleTip}" onmousedown="recordServiceHit('${escapeHtml(s.id || '')}')">
             ${extBadge}
             ${statBadgeHtml}
             <div class="card-top">${iconHtml}</div>
@@ -7757,6 +8264,8 @@
         document.getElementById('editDesc').value = s.description || '';
         document.getElementById('editCategory').value = s.category || '';
         document.getElementById('editStatSource').value = s.stat_source || '';
+        const elOpenMode = document.getElementById('editOpenMode');
+        if (elOpenMode) elOpenMode.value = s.open_mode || 'new_tab';
         if (s.favicon) {
           fp.src = s.favicon;
           fp.style.display = 'block';
@@ -7847,6 +8356,8 @@
         document.getElementById('editDesc').value = '';
         document.getElementById('editCategory').value = '';
         document.getElementById('editStatSource').value = '';
+        const elOpenModeNew = document.getElementById('editOpenMode');
+        if (elOpenModeNew) elOpenModeNew.value = 'new_tab';
         fp.style.display = 'none';
         const luckyHint = document.getElementById('luckyModalHint');
         if (luckyHint) luckyHint.style.display = 'none';
@@ -7995,6 +8506,7 @@
         desc: document.getElementById('editDesc').value.trim(),
         category: document.getElementById('editCategory').value.trim(),
         stat_source: document.getElementById('editStatSource').value,
+        open_mode: document.getElementById('editOpenMode')?.value || 'new_tab',
       };
       const action = editingServiceId ? 'update' : 'add';
       try {
@@ -8910,11 +9422,77 @@
       };
     }
 
+    // ─── v2.7.0 辅助控制：壁纸特效、网络感知测速、页内小窗、命令面板与快捷键 ───
+    let _customOverlayDirty = null; // null=跟随主题默认, number=自定义透明度百分比(0-85)
+
+    function applyBgVisualEffects(blurPx, overlayPct) {
+      const root = document.documentElement;
+      const b = Math.max(0, Math.min(24, Number(blurPx) || 0));
+      root.style.setProperty('--bg-blur', `${b}px`);
+      root.style.setProperty('--bg-blur-scale', b > 0 ? (1 + b * 0.004).toFixed(3) : '1');
+      if (overlayPct !== null && overlayPct !== undefined && overlayPct !== '') {
+        const alpha = Math.max(0, Math.min(85, Number(overlayPct))) / 100;
+        document.body.classList.add('custom-bg-veil');
+        root.style.setProperty('--bg-overlay-alpha', alpha.toFixed(2));
+      } else {
+        document.body.classList.remove('custom-bg-veil');
+        root.style.removeProperty('--bg-overlay-alpha');
+      }
+    }
+
+    function setupBgEffectsPreview() {
+      const elBlur = document.getElementById('settingBgBlur');
+      const elBlurVal = document.getElementById('bgBlurVal');
+      const elOv = document.getElementById('settingBgOverlay');
+      const elOvVal = document.getElementById('bgOverlayVal');
+      const btnResetOv = document.getElementById('btnResetBgOverlay');
+      const elGlass = document.getElementById('settingGlassBlur');
+
+      if (elBlur) {
+        elBlur.addEventListener('input', () => {
+          const v = Number(elBlur.value || 0);
+          if (elBlurVal) elBlurVal.textContent = `${v} px`;
+          const curOv = _customOverlayDirty !== null ? _customOverlayDirty : (GS.ui && GS.ui.bg_overlay !== undefined ? GS.ui.bg_overlay : null);
+          applyBgVisualEffects(v, curOv);
+        });
+      }
+      if (elOv) {
+        elOv.addEventListener('input', () => {
+          const v = Number(elOv.value || 0);
+          _customOverlayDirty = v;
+          if (elOvVal) elOvVal.textContent = `${v}%`;
+          const curBlur = Number(elBlur ? elBlur.value : 0);
+          applyBgVisualEffects(curBlur, v);
+        });
+      }
+      if (btnResetOv) {
+        btnResetOv.addEventListener('click', () => {
+          _customOverlayDirty = '';
+          if (elOvVal) elOvVal.textContent = '主题默认';
+          const curBlur = Number(elBlur ? elBlur.value : 0);
+          applyBgVisualEffects(curBlur, null);
+          toast('已恢复主题默认遮罩透明度（请记得点击底部保存）', 'info');
+        });
+      }
+      if (elGlass) {
+        elGlass.addEventListener('change', () => {
+          document.body.classList.toggle('no-glass-blur', !elGlass.checked);
+        });
+      }
+    }
+
     document.getElementById('btnSaveUISettings').onclick = async () => {
+      const savedOv = _customOverlayDirty === ''
+        ? null
+        : (_customOverlayDirty !== null ? _customOverlayDirty : (GS.ui && GS.ui.bg_overlay !== undefined ? GS.ui.bg_overlay : null));
       const ui = {
         theme: document.getElementById('settingTheme').value,
         bg_type: document.getElementById('settingBgType')?.value || 'bing',
         bg_url: document.getElementById('settingBgUrl')?.value.trim() || '',
+        bg_blur: Number(document.getElementById('settingBgBlur')?.value || 0),
+        bg_overlay: savedOv,
+        glass_blur: document.getElementById('settingGlassBlur')?.checked !== false,
+        show_net_badge: document.getElementById('settingShowNetBadge')?.checked !== false,
         card_style: document.getElementById('settingCardStyle').value,
         card_color_mode: document.getElementById('settingCardColorMode')?.value || 'ambient',
         show_search: document.getElementById('settingShowSearch').checked,
@@ -8930,6 +9508,7 @@
         enable_wan_replace: document.getElementById('settingEnableWanReplace')?.checked !== false,
         wan_domain: document.getElementById('settingWanDomain')?.value.trim() || '',
       };
+      _customOverlayDirty = null;
       await fetch('/api/config', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
@@ -9064,6 +9643,467 @@
       }
     });
 
+    // ─── 第 1 项：网络感知与往返延迟探针 ───
+    function renderNetStatusPill() {
+      const pill = document.getElementById('netStatusPill');
+      const lbl = document.getElementById('netStatusLabel');
+      const rtt = document.getElementById('netStatusRtt');
+      const resetBtn = document.getElementById('netResetAutoBtn');
+      if (!pill || !lbl) return;
+
+      const isManual = GS.net.mode === 'lan' || GS.net.mode === 'wan';
+      const eff = isManual ? GS.net.mode : GS.net.detected;
+      pill.classList.toggle('is-wan', eff === 'wan');
+      pill.classList.toggle('is-locked', isManual);
+
+      lbl.textContent = isManual
+        ? (eff === 'wan' ? '锁定外网' : '锁定内网')
+        : (eff === 'wan' ? '外网' : '内网');
+      if (rtt) {
+        rtt.textContent = GS.net.rtt !== null ? `· ${GS.net.rtt}ms` : '';
+      }
+      if (resetBtn) {
+        resetBtn.style.display = isManual ? 'inline-flex' : 'none';
+      }
+      pill.title = `当前链路: ${eff === 'wan' ? '外网访问' : '局域网内网'}（${isManual ? '手动锁定模式' : '自动识别，依据: ' + GS.net.reason}）${GS.net.clientIp ? ' · 来访IP: ' + GS.net.clientIp : ''}\n点击可手动切换内网/外网地址`;
+    }
+
+    async function probeNetworkPing() {
+      const t0 = performance.now();
+      try {
+        const res = await fetch('/api/ping?t=' + Date.now());
+        const d = await res.json();
+        const rtt = Math.max(1, Math.round(performance.now() - t0));
+        const prevDetected = GS.net.detected;
+        if (d && d.ok) {
+          GS.net.detected = d.detected_mode || (d.is_lan ? 'lan' : 'wan');
+          GS.net.reason = d.reason || '来访 IP';
+          GS.net.clientIp = d.client_ip || '';
+          GS.net.rtt = rtt;
+        }
+        renderNetStatusPill();
+        if (GS.net.mode === 'auto' && prevDetected !== GS.net.detected && allServices.length > 0) {
+          renderServices(document.getElementById('searchInput')?.value || '');
+        }
+      } catch (e) {
+        GS.net.rtt = null;
+        renderNetStatusPill();
+      }
+    }
+
+    function setNetModeOverride(newMode) {
+      GS.net.mode = newMode;
+      localStorage.setItem('nas_net_mode', newMode);
+      renderNetStatusPill();
+      renderServices(document.getElementById('searchInput')?.value || '');
+      const msg = newMode === 'auto'
+        ? `已恢复网络自动识别（当前: ${GS.net.detected === 'wan' ? '外网' : '内网'}）`
+        : `已手动切换为「${newMode === 'wan' ? '外网地址优先' : '内网地址优先'}」`;
+      toast(msg, 'info');
+    }
+
+    function setupNetworkPill() {
+      const pill = document.getElementById('netStatusPill');
+      const resetBtn = document.getElementById('netResetAutoBtn');
+      if (pill) {
+        pill.addEventListener('click', () => {
+          const eff = GS.net.mode === 'auto' ? GS.net.detected : GS.net.mode;
+          const next = eff === 'lan' ? 'wan' : 'lan';
+          setNetModeOverride(next);
+        });
+      }
+      if (resetBtn) {
+        resetBtn.addEventListener('click', e => {
+          e.stopPropagation();
+          setNetModeOverride('auto');
+        });
+      }
+      renderNetStatusPill();
+      probeNetworkPing();
+      setInterval(probeNetworkPing, 20000);
+    }
+
+    // ─── 第 2 项：页内小窗口 (iframe 弹窗) ───
+    function openServiceInModal(s, targetUrl) {
+      const overlay = document.getElementById('iframeModal');
+      const frame = document.getElementById('iframeModalFrame');
+      const titleEl = document.getElementById('iframeModalTitle');
+      const urlEl = document.getElementById('iframeModalUrl');
+      const extBtn = document.getElementById('iframeExtBtn');
+      const iconEl = document.getElementById('iframeModalIcon');
+      if (!overlay || !frame) return;
+
+      const safeUrl = sanitizeUrl(targetUrl);
+      if (!safeUrl) {
+        toast('无效的目标地址，无法嵌入打开', 'error');
+        return;
+      }
+      if (titleEl) titleEl.textContent = s ? s.name : '页内小窗';
+      if (urlEl) urlEl.textContent = safeUrl;
+      if (extBtn) extBtn.href = safeUrl;
+      if (iconEl) iconEl.textContent = (s && s.icon && !s.icon.startsWith('http') && !s.icon.startsWith('/')) ? s.icon : '🪟';
+      frame.src = safeUrl;
+      overlay.classList.add('open');
+    }
+
+    function closeServiceModal() {
+      const overlay = document.getElementById('iframeModal');
+      const frame = document.getElementById('iframeModalFrame');
+      if (overlay) overlay.classList.remove('open');
+      if (frame) frame.src = 'about:blank';
+    }
+
+    function handleServiceCardClick(e, sid) {
+      const s = allServices.find(x => x.id === sid);
+      if (!s) return true;
+      recordServiceHit(sid);
+      const url = getServiceCardUrl(s, '');
+      if (url && (s.open_mode === 'modal')) {
+        if (e) e.preventDefault();
+        openServiceInModal(s, url);
+        return false;
+      }
+      return true;
+    }
+
+    function setupIframeModal() {
+      const overlay = document.getElementById('iframeModal');
+      const box = document.getElementById('iframeModalBox');
+      const frame = document.getElementById('iframeModalFrame');
+      const closeBtn = document.getElementById('iframeCloseBtn');
+      const reloadBtn = document.getElementById('iframeReloadBtn');
+      const maxBtn = document.getElementById('iframeMaxBtn');
+
+      if (closeBtn) closeBtn.addEventListener('click', closeServiceModal);
+      if (overlay) overlay.addEventListener('click', e => {
+        if (e.target === overlay) closeServiceModal();
+      });
+      if (reloadBtn && frame) {
+        reloadBtn.addEventListener('click', () => {
+          const cur = frame.src;
+          if (cur && cur !== 'about:blank') {
+            frame.src = cur;
+          }
+        });
+      }
+      if (maxBtn && box) {
+        maxBtn.addEventListener('click', () => {
+          const isMax = box.classList.toggle('maximized');
+          maxBtn.textContent = isMax ? '🗗 还原' : '⛶ 放大';
+        });
+      }
+    }
+
+    // ─── 第 4 项：时钟天气详情弹层 ───
+    function setupWeatherPopup() {
+      const cw = document.getElementById('clockWeather');
+      const popup = document.getElementById('wxDetailPopup');
+      if (!cw || !popup) return;
+      cw.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!popup.innerHTML.trim()) return;
+        popup.classList.toggle('open');
+      });
+      document.addEventListener('click', () => {
+        popup.classList.remove('open');
+      });
+    }
+
+    // ─── 第 5 项：⌘K 全局命令面板 & 键盘快捷键系统 ───
+    let _cmdItems = [];
+    let _cmdSelectedIdx = 0;
+
+    function buildCommandItems(query) {
+      const q = (query || '').toLowerCase().trim();
+      const effNet = GS.net.mode === 'auto' ? GS.net.detected : GS.net.mode;
+      const actions = [
+        {
+          kind: 'action', icon: '🌐', title: effNet === 'lan' ? '切换网络模式：强制使用外网地址' : '切换网络模式：恢复内网地址',
+          sub: '当前链路: ' + (effNet === 'wan' ? '外网' : '内网'), tag: '网络',
+          run: () => setNetModeOverride(effNet === 'lan' ? 'wan' : 'lan')
+        },
+        {
+          kind: 'action', icon: '⚡', title: '轮转卡片排序规则 (点击热度 / 最近访问 / 手动)',
+          sub: '当前排序: ' + getEffectiveSortMode(), tag: '视图',
+          run: () => document.getElementById('btnQuickSortToggle')?.click()
+        },
+        {
+          kind: 'action', icon: '🎵', title: '打开 / 控制 飞牛系统音乐播放器',
+          sub: '呼出黑胶唱片播放弹窗', tag: '媒体',
+          run: () => openMusicCardModal(true)
+        },
+        {
+          kind: 'action', icon: '📹', title: '打开 EasyNVR 实时监控中心',
+          sub: '在新标签页打开 /nvr 大屏矩阵', tag: '监控',
+          run: () => window.open('/nvr', '_blank')
+        },
+        {
+          kind: 'action', icon: '📝', title: '打开 / 收起 待办便签抽屉',
+          sub: '查看或新建服务器备忘待办', tag: '工具',
+          run: () => document.getElementById('notesFab')?.click()
+        },
+        {
+          kind: 'action', icon: '⚙️', title: '展开 / 收起 系统管理面板',
+          sub: '配置主题、壁纸、监控与卡片', tag: '设置',
+          run: () => document.getElementById('adminToggle')?.click()
+        },
+        {
+          kind: 'action', icon: '📋', title: '查看系统运行日志',
+          sub: '打开系统管理中的程序排查日志', tag: '运维',
+          run: () => {
+            const p = document.getElementById('adminPanel');
+            if (p && !p.classList.contains('visible')) document.getElementById('adminToggle')?.click();
+            document.querySelector('.admin-tab[data-tab="tab-logs"]')?.click();
+          }
+        },
+        {
+          kind: 'action', icon: '⌨️', title: '查看键盘快捷键说明',
+          sub: 'Ctrl+K / / / 1~9 / ? / Esc', tag: '帮助',
+          run: () => document.getElementById('shortcutModal')?.classList.add('visible')
+        }
+      ];
+
+      const matchedActions = q
+        ? actions.filter(a => a.title.toLowerCase().includes(q) || a.sub.toLowerCase().includes(q) || a.tag.toLowerCase().includes(q))
+        : actions;
+
+      const sortedSvcs = sortServicesList((allServices || []).filter(s => s.visible));
+      const matchedSvcs = sortedSvcs.filter(s => {
+        if (!q) return true;
+        return (s.name && s.name.toLowerCase().includes(q))
+          || (s.description && s.description.toLowerCase().includes(q))
+          || (s.category && s.category.toLowerCase().includes(q))
+          || (s.port && String(s.port).includes(q));
+      }).slice(0, q ? 12 : 8).map(s => {
+        const url = getServiceCardUrl(s, '');
+        return {
+          kind: 'service',
+          sid: s.id,
+          service: s,
+          icon: (s.icon && !s.icon.startsWith('http') && !s.icon.startsWith('/')) ? s.icon : '🔗',
+          title: s.name || '未命名服务',
+          sub: s.description || url || '点击直达',
+          tag: s.category || '服务',
+          url,
+          run: (forceModal) => {
+            recordServiceHit(s.id);
+            const isFnosMusic = (s.name && s.name.includes('飞牛音乐')) || (s.name && s.name.toLowerCase() === 'fnos music');
+            if (isFnosMusic) {
+              openMusicCardModal(true);
+              return;
+            }
+            if (!url) return;
+            if (forceModal || s.open_mode === 'modal') {
+              openServiceInModal(s, url);
+            } else {
+              window.open(url, '_blank');
+            }
+          }
+        };
+      });
+
+      const combined = [...matchedSvcs, ...matchedActions];
+      return { matchedSvcs, matchedActions, combined };
+    }
+
+    function renderCommandList(query) {
+      const listEl = document.getElementById('cmdList');
+      if (!listEl) return;
+      const { matchedSvcs, matchedActions, combined } = buildCommandItems(query);
+      _cmdItems = combined;
+      if (_cmdSelectedIdx >= _cmdItems.length) _cmdSelectedIdx = 0;
+
+      if (_cmdItems.length === 0) {
+        listEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:13px;padding:28px 12px">没有匹配「${escapeHtml(query)}」的服务或动作</div>`;
+        return;
+      }
+
+      let idxCounter = 0;
+      let html = '';
+      if (matchedSvcs.length > 0) {
+        html += `<div class="cmd-group-title">🚀 服务快捷方式</div>`;
+        html += matchedSvcs.map(it => {
+          const idx = idxCounter++;
+          const selCls = idx === _cmdSelectedIdx ? 'selected' : '';
+          return `
+            <div class="cmd-item ${selCls}" data-cidx="${idx}">
+              <div class="cmd-item-left">
+                <span style="font-size:16px;width:22px;text-align:center">${escapeHtml(it.icon)}</span>
+                <div style="min-width:0">
+                  <div class="cmd-item-title">${escapeHtml(it.title)}</div>
+                  <div class="cmd-item-sub">${escapeHtml(it.sub)}</div>
+                </div>
+              </div>
+              <span class="kbd-badge">${escapeHtml(it.tag)}</span>
+            </div>`;
+        }).join('');
+      }
+      if (matchedActions.length > 0) {
+        html += `<div class="cmd-group-title">⚡ 快捷系统动作</div>`;
+        html += matchedActions.map(it => {
+          const idx = idxCounter++;
+          const selCls = idx === _cmdSelectedIdx ? 'selected' : '';
+          return `
+            <div class="cmd-item ${selCls}" data-cidx="${idx}">
+              <div class="cmd-item-left">
+                <span style="font-size:16px;width:22px;text-align:center">${escapeHtml(it.icon)}</span>
+                <div style="min-width:0">
+                  <div class="cmd-item-title">${escapeHtml(it.title)}</div>
+                  <div class="cmd-item-sub">${escapeHtml(it.sub)}</div>
+                </div>
+              </div>
+              <span class="kbd-badge">${escapeHtml(it.tag)}</span>
+            </div>`;
+        }).join('');
+      }
+      listEl.innerHTML = html;
+
+      listEl.querySelectorAll('.cmd-item').forEach(row => {
+        row.addEventListener('click', e => {
+          const idx = Number(row.getAttribute('data-cidx'));
+          const item = _cmdItems[idx];
+          if (!item) return;
+          closeCommandPalette();
+          item.run(e.shiftKey);
+        });
+      });
+    }
+
+    function openCommandPalette() {
+      const overlay = document.getElementById('cmdModal');
+      const input = document.getElementById('cmdInput');
+      if (!overlay || !input) return;
+      _cmdSelectedIdx = 0;
+      input.value = '';
+      renderCommandList('');
+      overlay.classList.add('open');
+      setTimeout(() => input.focus(), 20);
+    }
+
+    function closeCommandPalette() {
+      document.getElementById('cmdModal')?.classList.remove('open');
+    }
+
+    function setupCommandPaletteAndShortcuts() {
+      const cmdOverlay = document.getElementById('cmdModal');
+      const cmdInput = document.getElementById('cmdInput');
+      const cmdEscBtn = document.getElementById('cmdEscBtn');
+      const toolbarCmdBtn = document.getElementById('toolbarCmdBtn');
+      const toolbarHelpBtn = document.getElementById('toolbarHelpBtn');
+      const shortcutModal = document.getElementById('shortcutModal');
+      const shortcutClose = document.getElementById('shortcutCloseBtn');
+
+      if (toolbarCmdBtn) toolbarCmdBtn.addEventListener('click', openCommandPalette);
+      if (cmdEscBtn) cmdEscBtn.addEventListener('click', closeCommandPalette);
+      if (cmdOverlay) cmdOverlay.addEventListener('click', closeCommandPalette);
+
+      if (toolbarHelpBtn && shortcutModal) {
+        toolbarHelpBtn.addEventListener('click', () => shortcutModal.classList.add('visible'));
+      }
+      if (shortcutClose && shortcutModal) {
+        shortcutClose.addEventListener('click', () => shortcutModal.classList.remove('visible'));
+      }
+      if (shortcutModal) {
+        shortcutModal.addEventListener('click', e => {
+          if (e.target === shortcutModal) shortcutModal.classList.remove('visible');
+        });
+      }
+
+      if (cmdInput) {
+        cmdInput.addEventListener('input', () => {
+          _cmdSelectedIdx = 0;
+          renderCommandList(cmdInput.value);
+        });
+        cmdInput.addEventListener('keydown', e => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (_cmdItems.length > 0) {
+              _cmdSelectedIdx = (_cmdSelectedIdx + 1) % _cmdItems.length;
+              renderCommandList(cmdInput.value);
+              document.querySelector('.cmd-item.selected')?.scrollIntoView({ block: 'nearest' });
+            }
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (_cmdItems.length > 0) {
+              _cmdSelectedIdx = (_cmdSelectedIdx - 1 + _cmdItems.length) % _cmdItems.length;
+              renderCommandList(cmdInput.value);
+              document.querySelector('.cmd-item.selected')?.scrollIntoView({ block: 'nearest' });
+            }
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const item = _cmdItems[_cmdSelectedIdx];
+            if (item) {
+              closeCommandPalette();
+              item.run(e.shiftKey);
+            }
+          }
+        });
+      }
+
+      document.addEventListener('keydown', e => {
+        // 1. Ctrl+K / Cmd+K 随时触发命令面板
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+          e.preventDefault();
+          if (cmdOverlay && cmdOverlay.classList.contains('open')) closeCommandPalette();
+          else openCommandPalette();
+          return;
+        }
+
+        // 2. Esc 逐级关闭弹层
+        if (e.key === 'Escape') {
+          if (cmdOverlay && cmdOverlay.classList.contains('open')) { closeCommandPalette(); return; }
+          if (document.getElementById('iframeModal')?.classList.contains('open')) { closeServiceModal(); return; }
+          if (shortcutModal && shortcutModal.classList.contains('visible')) { shortcutModal.classList.remove('visible'); return; }
+          if (document.getElementById('wxDetailPopup')?.classList.contains('open')) { document.getElementById('wxDetailPopup').classList.remove('open'); return; }
+          return;
+        }
+
+        // 以下单键快捷键在输入框内不劫持
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        // 3. '/' 快速聚焦搜索框
+        if (e.key === '/') {
+          const si = document.getElementById('searchInput');
+          if (si) {
+            e.preventDefault();
+            si.focus();
+            si.select();
+          }
+          return;
+        }
+
+        // 4. '?' 打开/关闭快捷键帮助
+        if (e.key === '?') {
+          e.preventDefault();
+          if (shortcutModal) shortcutModal.classList.toggle('visible');
+          return;
+        }
+
+        // 5. '1'~'9' 直接打开当前页第 N 张卡片
+        if (/^[1-9]$/.test(e.key)) {
+          const idx = Number(e.key) - 1;
+          const cards = document.querySelectorAll('#servicesGrid .service-card');
+          const card = cards[idx];
+          if (card) {
+            e.preventDefault();
+            const sid = card.getAttribute('data-sid');
+            const s = allServices.find(x => x.id === sid);
+            const href = card.getAttribute('href');
+            if (sid) recordServiceHit(sid);
+            if (s && s.open_mode === 'modal' && href && href !== 'javascript:void(0)') {
+              openServiceInModal(s, href);
+            } else if (href && href !== 'javascript:void(0)') {
+              window.open(href, '_blank');
+            } else {
+              card.click();
+            }
+          }
+        }
+      });
+    }
+
     async function init() {
       try {
         const res = await fetch('/api/config');
@@ -9093,6 +10133,13 @@
       setupContextMenu();
       setupCategoryEvents();
 
+      // v2.7.0 增强功能初始化
+      setupBgEffectsPreview();
+      setupNetworkPill();
+      setupIframeModal();
+      setupWeatherPopup();
+      setupCommandPaletteAndShortcuts();
+
       // PWA 桌面支持
       if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
         navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -9104,11 +10151,71 @@
   <!-- 右键快捷菜单 (功能7) -->
   <div class="ctx-menu" id="ctxMenu" style="display:none">
     <div class="ctx-item" data-act="open-new">🔗 在新标签页打开</div>
+    <div class="ctx-item" data-act="open-modal">🪟 在页内小窗打开</div>
     <div class="ctx-item" data-act="copy-url">📋 复制访问地址</div>
     <div class="ctx-item" data-act="copy-ip">🌐 复制 IP:端口</div>
     <div class="ctx-sep"></div>
     <div class="ctx-item" data-act="edit">✏️ 编辑服务信息</div>
     <div class="ctx-item" data-act="hide">👁️ 从当前视图隐藏</div>
+  </div>
+
+  <!-- 页内小窗 (iframe 弹窗 v2.7.0) -->
+  <div class="iframe-modal-overlay" id="iframeModal">
+    <div class="iframe-modal-box" id="iframeModalBox">
+      <div class="iframe-modal-bar">
+        <div class="iframe-modal-title">
+          <span id="iframeModalIcon">🌐</span>
+          <span id="iframeModalTitle">服务小窗预览</span>
+          <span class="iframe-modal-url" id="iframeModalUrl"></span>
+        </div>
+        <div class="iframe-modal-actions">
+          <button type="button" class="admin-btn admin-btn-secondary" id="iframeReloadBtn" style="padding:4px 10px;font-size:12px" title="重新加载">🔄 刷新</button>
+          <button type="button" class="admin-btn admin-btn-secondary" id="iframeMaxBtn" style="padding:4px 10px;font-size:12px" title="放大/还原窗口">⛶ 放大</button>
+          <a href="javascript:void(0)" target="_blank" id="iframeExtBtn" class="admin-btn admin-btn-primary" style="padding:4px 10px;font-size:12px;text-decoration:none">↗ 新标签打开</a>
+          <button type="button" class="admin-btn admin-btn-danger" id="iframeCloseBtn" style="padding:4px 10px;font-size:12px">✕ 关闭</button>
+        </div>
+      </div>
+      <iframe class="iframe-modal-frame" id="iframeModalFrame" sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-downloads"></iframe>
+      <div class="iframe-modal-foot">
+        <span>💡 若目标站点设置了 X-Frame-Options 禁止嵌入或无法加载，请点击右上角「↗ 新标签打开」</span>
+        <span class="kbd-badge">Esc 关闭</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局命令面板 (⌘K / Ctrl+K v2.7.0) -->
+  <div class="cmd-overlay" id="cmdModal">
+    <div class="cmd-box" onclick="event.stopPropagation()">
+      <div class="cmd-input-row">
+        <span style="font-size:16px">⌘</span>
+        <input type="text" id="cmdInput" placeholder="输入服务名称、端口或执行系统动作..." autocomplete="off">
+        <span class="kbd-badge" id="cmdEscBtn" style="cursor:pointer">Esc</span>
+      </div>
+      <div class="cmd-list" id="cmdList"></div>
+      <div class="cmd-footer">
+        <span><span class="kbd-badge">↑↓</span> 选择</span>
+        <span><span class="kbd-badge">Enter</span> 执行 / 打开</span>
+        <span><span class="kbd-badge">Shift+Enter</span> 小窗打开</span>
+        <span><span class="kbd-badge">Esc</span> 关闭</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 键盘快捷键帮助弹窗 (? v2.7.0) -->
+  <div class="modal-overlay" id="shortcutModal">
+    <div class="modal-box" style="max-width:440px" onclick="event.stopPropagation()">
+      <div class="modal-title" style="display:flex;justify-content:space-between;align-items:center">
+        <span>⌨️ 键盘快捷键</span>
+        <button type="button" class="admin-btn admin-btn-secondary" id="shortcutCloseBtn" style="padding:3px 10px;font-size:12px">关闭</button>
+      </div>
+      <div class="shortcut-grid">
+        <div class="shortcut-row"><span>打开全局命令面板 (搜服务/执行动作)</span><span class="kbd-badge">Ctrl+K / ⌘K</span></div>
+        <div class="shortcut-row"><span>快速聚焦首页搜索框</span><span class="kbd-badge">/</span></div>
+        <div class="shortcut-row"><span>直接打开当前页面第 N 张服务卡片</span><span class="kbd-badge">1 … 9</span></div>
+        <div class="shortcut-row"><span>打开 / 关闭此快捷键说明</span><span class="kbd-badge">?</span></div>
+        <div class="shortcut-row"><span>关闭任意弹窗 / 清空搜索框</span><span class="kbd-badge">Esc</span></div>
+      </div>
+    </div>
   </div>
 
   <!-- 便签待办悬浮按钮与滑出抽屉 (功能8) -->

@@ -58,6 +58,7 @@ def init_db():
             stat_source TEXT    DEFAULT '',
             click_count INTEGER DEFAULT 0,
             last_access INTEGER DEFAULT 0,
+            open_mode   TEXT    DEFAULT 'new_tab',
             visible     INTEGER DEFAULT 1,
             sort_order  INTEGER DEFAULT 0
         );
@@ -85,8 +86,11 @@ def init_db():
                 conn.execute("ALTER TABLE services ADD COLUMN click_count INTEGER DEFAULT 0")
             if "last_access" not in cols:
                 conn.execute("ALTER TABLE services ADD COLUMN last_access INTEGER DEFAULT 0")
+            if "open_mode" not in cols:
+                conn.execute("ALTER TABLE services ADD COLUMN open_mode TEXT DEFAULT 'new_tab'")
             conn.execute("UPDATE services SET click_count = 0 WHERE click_count IS NULL")
             conn.execute("UPDATE services SET last_access = 0 WHERE last_access IS NULL")
+            conn.execute("UPDATE services SET open_mode = 'new_tab' WHERE open_mode IS NULL OR open_mode = ''")
     except Exception:
         pass
     conn.commit()
@@ -219,6 +223,7 @@ def get_all_services() -> list[dict]:
         d = dict(r)
         d["click_count"] = int(d.get("click_count") or 0)
         d["last_access"] = int(d.get("last_access") or 0)
+        d["open_mode"] = d.get("open_mode") or "new_tab"
         items.append(d)
     return items
 
@@ -232,6 +237,7 @@ def get_service(service_id: str) -> dict | None:
     d = dict(row)
     d["click_count"] = int(d.get("click_count") or 0)
     d["last_access"] = int(d.get("last_access") or 0)
+    d["open_mode"] = d.get("open_mode") or "new_tab"
     return d
 
 
@@ -251,13 +257,14 @@ def add_service(svc: dict):
         "stat_source": svc.get("stat_source", ""),
         "click_count": int(svc.get("click_count", 0) or 0),
         "last_access": int(svc.get("last_access", 0) or 0),
+        "open_mode": svc.get("open_mode") or "new_tab",
         "visible": svc.get("visible", 1),
         "sort_order": svc.get("sort_order", 0),
     }
     conn.execute(
         """INSERT INTO services
-           (id, port, name, category, protocol, icon, description, url, wan_url, favicon, stat_source, click_count, last_access, visible, sort_order)
-           VALUES (:id, :port, :name, :category, :protocol, :icon, :description, :url, :wan_url, :favicon, :stat_source, :click_count, :last_access, :visible, :sort_order)""",
+           (id, port, name, category, protocol, icon, description, url, wan_url, favicon, stat_source, click_count, last_access, open_mode, visible, sort_order)
+           VALUES (:id, :port, :name, :category, :protocol, :icon, :description, :url, :wan_url, :favicon, :stat_source, :click_count, :last_access, :open_mode, :visible, :sort_order)""",
         data,
     )
     conn.commit()
@@ -268,7 +275,7 @@ def update_service(service_id: str, **kwargs):
     allowed_cols = {
         "name", "icon", "description", "url", "wan_url", "port", "protocol",
         "favicon", "visible", "sort_order", "category", "stat_source",
-        "click_count", "last_access"
+        "click_count", "last_access", "open_mode"
     }
     sets, vals = [], []
     for k, v in kwargs.items():
