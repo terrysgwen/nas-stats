@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NAS 服务导航 v2.7.0</title>
+  <title>NAS 服务导航 v2.7.1</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
   <link rel="manifest" href="/manifest.json">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3792,6 +3792,29 @@
             </label>
           </div>
 
+          <div class="setting-item" id="weatherLocationSettingRow">
+            <div class="setting-item-header">
+              <div class="setting-label">📍 天气数据来源与自定义定位</div>
+              <div class="setting-desc">当前天气由 <b>Open-Meteo</b> 免费提供，支持按城市搜索、公网 IP / 浏览器自动定位或手动输入经纬度</div>
+            </div>
+            <div class="setting-control" style="display:flex;flex-direction:column;gap:8px">
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <input type="text" id="settingWxQuery" placeholder="输入想显示的城市或详细地址 (如: 杭州、余杭区、北京市朝阳区)" style="flex:1;min-width:160px">
+                <button type="button" class="admin-btn admin-btn-secondary" id="btnWxSearchCity" style="font-size:12px;padding:6px 12px;white-space:nowrap">🔍 搜索地址</button>
+                <button type="button" class="admin-btn admin-btn-secondary" id="btnWxLocateIp" style="font-size:12px;padding:6px 12px;white-space:nowrap" title="基于当前网络公网 IP 自动识别城市">🌐 自动识别</button>
+                <button type="button" class="admin-btn admin-btn-secondary" id="btnWxLocateGeo" style="font-size:12px;padding:6px 12px;white-space:nowrap" title="读取当前浏览器地理位置坐标 (需 HTTPS 或本地)">📍 浏览器定位</button>
+              </div>
+              <div id="wxSearchResults" style="display:none;flex-wrap:wrap;gap:6px;padding:8px;background:var(--bg-secondary);border:1px solid var(--border);border-radius:6px"></div>
+              <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr auto;gap:8px;align-items:center">
+                <input type="text" id="settingWxCity" placeholder="显示城市 (如: 杭州)" title="顶栏与详情卡片显示的城市名称">
+                <input type="number" step="0.0001" id="settingWxLat" placeholder="纬度 lat (如 30.27)" title="纬度 (-90 ~ 90)">
+                <input type="number" step="0.0001" id="settingWxLon" placeholder="经度 lon (如 120.15)" title="经度 (-180 ~ 180)">
+                <button type="button" class="admin-btn admin-btn-primary" id="btnWxApplyNow" style="font-size:12px;padding:7px 12px;white-space:nowrap">🔄 应用定位</button>
+              </div>
+              <input type="hidden" id="settingWxTz" value="Asia/Shanghai">
+            </div>
+          </div>
+
           <div class="setting-item setting-row-item">
             <div class="setting-item-header">
               <div class="setting-label">📑 显示工作区 / 标签栏</div>
@@ -5029,6 +5052,16 @@
       if (elWanReplace) elWanReplace.checked = ui.enable_wan_replace !== false;
       const elWanDomain = document.getElementById('settingWanDomain');
       if (elWanDomain) elWanDomain.value = ui.wan_domain || '';
+
+      const wx = ui.weather || {};
+      const elWxCity = document.getElementById('settingWxCity');
+      const elWxLat = document.getElementById('settingWxLat');
+      const elWxLon = document.getElementById('settingWxLon');
+      const elWxTz = document.getElementById('settingWxTz');
+      if (elWxCity) elWxCity.value = wx.city || '上海';
+      if (elWxLat) elWxLat.value = wx.lat !== undefined ? wx.lat : 31.23;
+      if (elWxLon) elWxLon.value = wx.lon !== undefined ? wx.lon : 121.47;
+      if (elWxTz) elWxTz.value = wx.timezone || 'Asia/Shanghai';
     }
 
     // ─── 飞牛系统音乐播放器核心控制器 ───
@@ -7312,9 +7345,9 @@
       if (elDate) elDate.textContent = `${months}月${dates}日 ${dayStr}`;
     }
 
-    async function loadWeather() {
+    async function loadWeather(forceRefresh = false) {
       try {
-        const res = await fetch('/api/weather');
+        const res = await fetch('/api/weather' + (forceRefresh ? '?refresh=1' : ''));
         const data = await res.json();
         const elWx = document.getElementById('cwWx');
         const elSpark = document.getElementById('cwSpark');
@@ -7322,7 +7355,8 @@
         if (!elWx) return;
         if (data.ok) {
           GS.weather = data;
-          elWx.textContent = `${data.icon || '☀️'} ${data.temp}°C ${data.text || ''}`;
+          const cityTag = data.city ? ` · ${data.city}` : '';
+          elWx.textContent = `${data.icon || '☀️'} ${data.temp}°C ${data.text || ''}${cityTag}`;
 
           // 纯 SVG 未来 12 小时温度折线图
           const pts = Array.isArray(data.hourly) ? data.hourly : [];
@@ -7351,18 +7385,25 @@
 
           if (elPopup) {
             const hourlyTags = pts.slice(0, 6).map(p => `<span style="font-size:11px;color:var(--text-muted)">${escapeHtml(p.hour)} <b>${p.temp}°</b></span>`).join(' · ');
+            const coordStr = (data.lat !== undefined && data.lon !== undefined) ? `${Number(data.lat).toFixed(2)}, ${Number(data.lon).toFixed(2)}` : '';
             elPopup.innerHTML = `
-              <div style="display:flex;align-items:center;justify-content:space-between">
-                <div style="font-size:20px;font-weight:700;color:var(--text-primary)">${data.icon || '☀️'} ${data.temp}°C <span style="font-size:13px;font-weight:500;color:var(--accent-cyan)">${escapeHtml(data.text || '')}</span></div>
-                <div style="font-size:11.5px;color:var(--text-muted)">${data.low}° ~ ${data.high}°</div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <div style="font-size:19px;font-weight:700;color:var(--text-primary)">${data.icon || '☀️'} ${data.temp}°C <span style="font-size:13px;font-weight:500;color:var(--accent-cyan)">${escapeHtml(data.text || '')}</span></div>
+                <div style="text-align:right">
+                  <div style="font-size:12px;font-weight:600;color:var(--text-primary)">📍 ${escapeHtml(data.city || '上海')}</div>
+                  <div style="font-size:10.5px;color:var(--text-muted)">${data.low}° ~ ${data.high}°${coordStr ? ` · ${coordStr}` : ''}</div>
+                </div>
               </div>
               <div class="wx-detail-grid">
                 <div class="wx-detail-cell"><span>体感温度</span><b>${data.apparent ?? data.temp}°C</b></div>
                 <div class="wx-detail-cell"><span>相对湿度</span><b>${data.humidity ?? '--'}%</b></div>
                 <div class="wx-detail-cell"><span>风速</span><b>${data.wind ?? '--'} km/h</b></div>
-                <div class="wx-detail-cell"><span>今日温差</span><b>${(Number(data.high) - Number(data.low)).toFixed(1)}°C</b></div>
+                <div class="wx-detail-cell"><span>数据源</span><b>${escapeHtml(data.source || 'Open-Meteo')}</b></div>
               </div>
               ${hourlyTags ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);line-height:1.5">${hourlyTags}</div>` : ''}
+              <div style="margin-top:8px;display:flex;justify-content:flex-end">
+                <button type="button" class="admin-btn admin-btn-secondary" style="font-size:11px;padding:3px 10px" onclick="openWeatherLocationSettings()">⚙️ 修改显示地址</button>
+              </div>
             `;
           }
         } else {
@@ -7371,6 +7412,20 @@
       } catch (e) {
         const elWx = document.getElementById('cwWx');
         if (elWx) elWx.textContent = '🌤️ 局域网离线';
+      }
+    }
+
+    function openWeatherLocationSettings() {
+      document.getElementById('wxDetailPopup')?.classList.remove('open');
+      const panel = document.getElementById('adminPanel');
+      if (panel && !panel.classList.contains('visible')) {
+        document.getElementById('adminToggle')?.click();
+      }
+      document.querySelector('.admin-tab[data-tab="tab-ui"]')?.click();
+      const row = document.getElementById('weatherLocationSettingRow');
+      if (row) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        document.getElementById('settingWxQuery')?.focus();
       }
     }
 
@@ -9507,6 +9562,12 @@
         show_live_banner: document.getElementById('settingShowLiveBanner')?.checked !== false,
         enable_wan_replace: document.getElementById('settingEnableWanReplace')?.checked !== false,
         wan_domain: document.getElementById('settingWanDomain')?.value.trim() || '',
+        weather: {
+          city: document.getElementById('settingWxCity')?.value.trim() || '上海',
+          lat: parseFloat(document.getElementById('settingWxLat')?.value) || 31.23,
+          lon: parseFloat(document.getElementById('settingWxLon')?.value) || 121.47,
+          timezone: document.getElementById('settingWxTz')?.value.trim() || 'Asia/Shanghai',
+        },
       };
       _customOverlayDirty = null;
       await fetch('/api/config', {
@@ -9516,6 +9577,7 @@
       });
       applyUI(ui);
       loadBg();
+      loadWeather(true);
       renderServices();
       toast('界面外观设置已保存', 'success');
     };
@@ -9794,7 +9856,7 @@
       }
     }
 
-    // ─── 第 4 项：时钟天气详情弹层 ───
+    // ─── 第 4 项：时钟天气详情弹层与自定义地址定位 ───
     function setupWeatherPopup() {
       const cw = document.getElementById('clockWeather');
       const popup = document.getElementById('wxDetailPopup');
@@ -9807,6 +9869,164 @@
       document.addEventListener('click', () => {
         popup.classList.remove('open');
       });
+    }
+
+    async function saveWeatherLocationOnly(city, lat, lon, timezone = 'Asia/Shanghai') {
+      const w = {
+        city: (city || '').trim() || '自定义定位',
+        lat: Number(lat),
+        lon: Number(lon),
+        timezone: (timezone || 'Asia/Shanghai').trim(),
+      };
+      if (isNaN(w.lat) || isNaN(w.lon) || w.lat < -90 || w.lat > 90 || w.lon < -180 || w.lon > 180) {
+        toast('请输入有效的经纬度坐标范围（纬度 -90~90，经度 -180~180）', 'error');
+        return false;
+      }
+      try {
+        const res = await fetch('/api/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ weather: w })
+        });
+        const d = await res.json();
+        if (d.ok) {
+          if (!GS.ui) GS.ui = {};
+          GS.ui.weather = w;
+          await loadWeather(true);
+          toast(`天气定位已切换至「${w.city}」(${w.lat}, ${w.lon})`, 'success');
+          return true;
+        }
+      } catch (e) {
+        toast('保存天气定位失败: ' + e.message, 'error');
+      }
+      return false;
+    }
+
+    function setupWeatherSettings() {
+      const elQuery = document.getElementById('settingWxQuery');
+      const btnSearch = document.getElementById('btnWxSearchCity');
+      const btnIp = document.getElementById('btnWxLocateIp');
+      const btnGeo = document.getElementById('btnWxLocateGeo');
+      const btnApply = document.getElementById('btnWxApplyNow');
+      const resultsBox = document.getElementById('wxSearchResults');
+      const elCity = document.getElementById('settingWxCity');
+      const elLat = document.getElementById('settingWxLat');
+      const elLon = document.getElementById('settingWxLon');
+      const elTz = document.getElementById('settingWxTz');
+
+      const doCitySearch = async () => {
+        const q = (elQuery?.value || '').trim();
+        if (!q) {
+          toast('请先输入想显示的城市或地址关键词', 'warning');
+          elQuery?.focus();
+          return;
+        }
+        if (btnSearch) { btnSearch.disabled = true; btnSearch.textContent = '搜索中...'; }
+        try {
+          const res = await fetch('/api/weather/geocode?q=' + encodeURIComponent(q));
+          const data = await res.json();
+          const items = data.items || [];
+          if (!resultsBox) return;
+          if (items.length === 0) {
+            resultsBox.innerHTML = `<span style="font-size:12px;color:var(--text-muted)">未找到匹配「${escapeHtml(q)}」的地址，可缩短关键词或直接在下方输入经纬度</span>`;
+            resultsBox.style.display = 'flex';
+            return;
+          }
+          resultsBox.innerHTML = items.map((it, idx) => {
+            const sub = [it.admin1, it.country].filter(Boolean).join(' · ');
+            return `<button type="button" class="admin-btn admin-btn-secondary wx-cand-btn" data-idx="${idx}" style="font-size:11.5px;padding:4px 9px;text-align:left">📍 <b>${escapeHtml(it.name)}</b>${sub ? ` (${escapeHtml(sub)})` : ''} <span style="opacity:0.7">[${it.lat}, ${it.lon}]</span></button>`;
+          }).join('');
+          resultsBox.style.display = 'flex';
+          resultsBox.querySelectorAll('.wx-cand-btn').forEach(b => {
+            b.addEventListener('click', async () => {
+              const it = items[Number(b.getAttribute('data-idx'))];
+              if (!it) return;
+              if (elCity) elCity.value = it.name || q;
+              if (elLat) elLat.value = it.lat;
+              if (elLon) elLon.value = it.lon;
+              if (elTz) elTz.value = it.timezone || 'Asia/Shanghai';
+              resultsBox.style.display = 'none';
+              await saveWeatherLocationOnly(elCity.value, it.lat, it.lon, elTz.value);
+            });
+          });
+        } catch (e) {
+          toast('搜索地址失败: ' + e.message, 'error');
+        } finally {
+          if (btnSearch) { btnSearch.disabled = false; btnSearch.textContent = '🔍 搜索地址'; }
+        }
+      };
+
+      if (btnSearch) btnSearch.addEventListener('click', doCitySearch);
+      if (elQuery) {
+        elQuery.addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            doCitySearch();
+          }
+        });
+      }
+
+      if (btnIp) {
+        btnIp.addEventListener('click', async () => {
+          btnIp.disabled = true; btnIp.textContent = '识别中...';
+          try {
+            const res = await fetch('/api/weather/locate-ip');
+            const d = await res.json();
+            if (d.ok) {
+              if (elCity) elCity.value = d.city || '当前位置';
+              if (elLat) elLat.value = d.lat;
+              if (elLon) elLon.value = d.lon;
+              if (elTz) elTz.value = d.timezone || 'Asia/Shanghai';
+              await saveWeatherLocationOnly(elCity.value, d.lat, d.lon, elTz.value);
+            } else {
+              toast('自动识别失败: ' + (d.error || '无法连通定位接口'), 'error');
+            }
+          } catch (e) {
+            toast('请求失败: ' + e.message, 'error');
+          } finally {
+            btnIp.disabled = false; btnIp.textContent = '🌐 自动识别';
+          }
+        });
+      }
+
+      if (btnGeo) {
+        btnGeo.addEventListener('click', () => {
+          if (!navigator.geolocation) {
+            toast('当前浏览器不支持地理定位，请使用搜索地址或手动输入坐标', 'warning');
+            return;
+          }
+          btnGeo.disabled = true; btnGeo.textContent = '定位中...';
+          navigator.geolocation.getCurrentPosition(
+            async pos => {
+              const lat = Number(pos.coords.latitude.toFixed(4));
+              const lon = Number(pos.coords.longitude.toFixed(4));
+              if (elLat) elLat.value = lat;
+              if (elLon) elLon.value = lon;
+              if (elCity && (!elCity.value.trim() || elCity.value.trim() === '上海')) {
+                elCity.value = '我的位置';
+              }
+              btnGeo.disabled = false; btnGeo.textContent = '📍 浏览器定位';
+              await saveWeatherLocationOnly(elCity?.value || '我的位置', lat, lon, elTz?.value || 'Asia/Shanghai');
+            },
+            err => {
+              btnGeo.disabled = false; btnGeo.textContent = '📍 浏览器定位';
+              toast('浏览器定位未授权或需 HTTPS 环境，请改用「🔍 搜索地址」', 'warning');
+            },
+            { timeout: 8000 }
+          );
+        });
+      }
+
+      if (btnApply) {
+        btnApply.addEventListener('click', async () => {
+          await saveWeatherLocationOnly(
+            elCity?.value || '',
+            elLat?.value,
+            elLon?.value,
+            elTz?.value || 'Asia/Shanghai'
+          );
+        });
+      }
     }
 
     // ─── 第 5 项：⌘K 全局命令面板 & 键盘快捷键系统 ───
@@ -10138,6 +10358,7 @@
       setupNetworkPill();
       setupIframeModal();
       setupWeatherPopup();
+      setupWeatherSettings();
       setupCommandPaletteAndShortcuts();
 
       // PWA 桌面支持

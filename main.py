@@ -4,7 +4,7 @@ All configuration and services are persisted in SQLite (database.py).
 Monitors are dynamically discovered and instantiated from monitors package.
 """
 
-__version__ = "2.7.0"
+__version__ = "2.7.1"
 
 import asyncio
 import base64
@@ -387,24 +387,177 @@ def _wmo(code):
     except Exception:
         return ("🌤️", "未知")
 
-@app.get("/api/weather")
-async def get_weather():
-    now = time.time()
-    if _weather_cache["data"] and now - _weather_cache["ts"] < WEATHER_TTL:
-        return _weather_cache["data"]
-
-    cfg = db.get_config("ui.weather", {}) or {}
-    lat = cfg.get("lat", 31.23)
-    lon = cfg.get("lon", 121.47)
+def _get_weather_cfg() -> dict:
+    w_cfg = db.get_config("ui.weather", {}) or {}
+    if not w_cfg:
+        ui_cfg = db.get_config("ui", {}) or {}
+        if isinstance(ui_cfg.get("weather"), dict):
+            w_cfg = ui_cfg["weather"]
     try:
-        url = (
-            f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
-            f"&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m"
-            f"&hourly=temperature_2m&daily=temperature_2m_max,temperature_2m_min"
-            f"&timezone=Asia%2FShanghai&forecast_days=2"
-        )
+        lat = float(w_cfg.get("lat", 31.23))
+    except (TypeError, ValueError):
+        lat = 31.23
+    try:
+        lon = float(w_cfg.get("lon", 121.47))
+    except (TypeError, ValueError):
+        lon = 121.47
+    city = (w_cfg.get("city") or "").strip() or ("上海" if abs(lat - 31.23) < 0.05 and abs(lon - 121.47) < 0.05 else "自定义定位")
+    tz = (w_cfg.get("timezone") or "Asia/Shanghai").strip()
+    return {"city": city, "lat": lat, "lon": lon, "timezone": tz}
+
+
+_BUILTIN_CN_CITIES = [
+    {"name": "北京", "admin1": "北京市", "country": "中国", "lat": 39.9042, "lon": 116.4074, "timezone": "Asia/Shanghai"},
+    {"name": "上海", "admin1": "上海市", "country": "中国", "lat": 31.2304, "lon": 121.4737, "timezone": "Asia/Shanghai"},
+    {"name": "杭州", "admin1": "浙江省", "country": "中国", "lat": 30.2741, "lon": 120.1551, "timezone": "Asia/Shanghai"},
+    {"name": "广州", "admin1": "广东省", "country": "中国", "lat": 23.1291, "lon": 113.2644, "timezone": "Asia/Shanghai"},
+    {"name": "深圳", "admin1": "广东省", "country": "中国", "lat": 22.5431, "lon": 114.0579, "timezone": "Asia/Shanghai"},
+    {"name": "成都", "admin1": "四川省", "country": "中国", "lat": 30.5728, "lon": 104.0668, "timezone": "Asia/Shanghai"},
+    {"name": "重庆", "admin1": "重庆市", "country": "中国", "lat": 29.5630, "lon": 106.5516, "timezone": "Asia/Shanghai"},
+    {"name": "南京", "admin1": "江苏省", "country": "中国", "lat": 32.0603, "lon": 118.7969, "timezone": "Asia/Shanghai"},
+    {"name": "苏州", "admin1": "江苏省", "country": "中国", "lat": 31.2989, "lon": 120.5853, "timezone": "Asia/Shanghai"},
+    {"name": "武汉", "admin1": "湖北省", "country": "中国", "lat": 30.5928, "lon": 114.3055, "timezone": "Asia/Shanghai"},
+    {"name": "西安", "admin1": "陕西省", "country": "中国", "lat": 34.3416, "lon": 108.9398, "timezone": "Asia/Shanghai"},
+    {"name": "天津", "admin1": "天津市", "country": "中国", "lat": 39.0842, "lon": 117.2010, "timezone": "Asia/Shanghai"},
+    {"name": "长沙", "admin1": "湖南省", "country": "中国", "lat": 28.2282, "lon": 112.9388, "timezone": "Asia/Shanghai"},
+    {"name": "郑州", "admin1": "河南省", "country": "中国", "lat": 34.7466, "lon": 113.6253, "timezone": "Asia/Shanghai"},
+    {"name": "青岛", "admin1": "山东省", "country": "中国", "lat": 36.0671, "lon": 120.3826, "timezone": "Asia/Shanghai"},
+    {"name": "厦门", "admin1": "福建省", "country": "中国", "lat": 24.4798, "lon": 118.0894, "timezone": "Asia/Shanghai"},
+    {"name": "宁波", "admin1": "浙江省", "country": "中国", "lat": 29.8683, "lon": 121.5440, "timezone": "Asia/Shanghai"},
+    {"name": "合肥", "admin1": "安徽省", "country": "中国", "lat": 31.8206, "lon": 117.2272, "timezone": "Asia/Shanghai"},
+    {"name": "福州", "admin1": "福建省", "country": "中国", "lat": 26.0745, "lon": 119.2965, "timezone": "Asia/Shanghai"},
+    {"name": "沈阳", "admin1": "辽宁省", "country": "中国", "lat": 41.8057, "lon": 123.4315, "timezone": "Asia/Shanghai"},
+    {"name": "哈尔滨", "admin1": "黑龙江省", "country": "中国", "lat": 45.8038, "lon": 126.5349, "timezone": "Asia/Shanghai"},
+    {"name": "昆明", "admin1": "云南省", "country": "中国", "lat": 24.8801, "lon": 102.8329, "timezone": "Asia/Shanghai"},
+    {"name": "香港", "admin1": "香港特别行政区", "country": "中国", "lat": 22.3193, "lon": 114.1694, "timezone": "Asia/Hong_Kong"},
+    {"name": "台北", "admin1": "台湾", "country": "中国", "lat": 25.0330, "lon": 121.5654, "timezone": "Asia/Taipei"},
+]
+
+
+@app.get("/api/weather/geocode")
+async def geocode_weather_city(q: str = Query(..., min_length=1)):
+    """根据城市或详细地址搜索经纬度（Open-Meteo + Nominatim 街道级兜底 + 常用城市表）。"""
+    kw = q.strip()
+    results = []
+    try:
         async with httpx.AsyncClient(timeout=8.0, verify=False, follow_redirects=True) as cli:
-            r = await cli.get(url)
+            r = await cli.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={"name": kw, "count": 6, "language": "zh", "format": "json"},
+            )
+            j = r.json()
+            for it in (j.get("results") or []):
+                results.append({
+                    "name": it.get("name", ""),
+                    "admin1": it.get("admin1", ""),
+                    "country": it.get("country", ""),
+                    "lat": round(float(it.get("latitude", 0)), 4),
+                    "lon": round(float(it.get("longitude", 0)), 4),
+                    "timezone": it.get("timezone", "Asia/Shanghai"),
+                })
+    except Exception:
+        pass
+
+    # 若未命中城市级结果（如输入了具体区县/街道/小区地址），尝试 Nominatim 地址解析
+    if not results:
+        try:
+            async with httpx.AsyncClient(
+                timeout=8.0,
+                verify=False,
+                follow_redirects=True,
+                headers={"User-Agent": "nas-stats/2.7.1"},
+            ) as cli:
+                r2 = await cli.get(
+                    "https://nominatim.openstreetmap.org/search",
+                    params={"q": kw, "format": "jsonv2", "limit": 5, "accept-language": "zh-CN", "addressdetails": 1},
+                )
+                for it in (r2.json() or []):
+                    addr = it.get("address") or {}
+                    short_name = (
+                        addr.get("city")
+                        or addr.get("county")
+                        or addr.get("town")
+                        or addr.get("district")
+                        or addr.get("state")
+                        or kw
+                    )
+                    sub = it.get("display_name", "")
+                    results.append({
+                        "name": short_name,
+                        "admin1": sub[:36] + ("..." if len(sub) > 36 else ""),
+                        "country": addr.get("country", ""),
+                        "lat": round(float(it.get("lat", 0)), 4),
+                        "lon": round(float(it.get("lon", 0)), 4),
+                        "timezone": "Asia/Shanghai",
+                    })
+        except Exception:
+            pass
+
+    if not results:
+        kw_low = kw.lower()
+        for c in _BUILTIN_CN_CITIES:
+            if kw_low in c["name"].lower() or kw_low in c["admin1"].lower():
+                results.append(dict(c))
+
+    return {"ok": True, "items": results}
+
+
+@app.get("/api/weather/locate-ip")
+async def locate_weather_by_ip():
+    """基于当前网络公网出口 IP 自动识别天气位置与经纬度。"""
+    try:
+        async with httpx.AsyncClient(timeout=6.0, verify=False, follow_redirects=True) as cli:
+            r = await cli.get("http://ip-api.com/json/?lang=zh-CN")
+            j = r.json()
+            if j.get("status") == "success" and j.get("lat") is not None and j.get("lon") is not None:
+                return {
+                    "ok": True,
+                    "city": j.get("city") or j.get("regionName") or "当前城市",
+                    "region": j.get("regionName") or "",
+                    "country": j.get("country") or "",
+                    "lat": round(float(j["lat"]), 4),
+                    "lon": round(float(j["lon"]), 4),
+                    "timezone": j.get("timezone") or "Asia/Shanghai",
+                }
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+    return {"ok": False, "error": "无法从公网 IP 服务获取地理定位"}
+
+
+@app.get("/api/weather")
+async def get_weather(refresh: bool = False):
+    now = time.time()
+    cfg = _get_weather_cfg()
+    lat = cfg["lat"]
+    lon = cfg["lon"]
+    city = cfg["city"]
+    tz = cfg["timezone"]
+
+    cached = _weather_cache["data"]
+    if (
+        not refresh
+        and cached
+        and now - _weather_cache["ts"] < WEATHER_TTL
+        and cached.get("lat") == lat
+        and cached.get("lon") == lon
+        and cached.get("city") == city
+    ):
+        return cached
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0, verify=False, follow_redirects=True) as cli:
+            r = await cli.get(
+                "https://api.open-meteo.com/v1/forecast",
+                params={
+                    "latitude": lat,
+                    "longitude": lon,
+                    "current": "temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m",
+                    "hourly": "temperature_2m",
+                    "daily": "temperature_2m_max,temperature_2m_min",
+                    "timezone": tz or "auto",
+                    "forecast_days": 2,
+                },
+            )
             j = r.json()
             cur = j.get("current", {})
             daily = j.get("daily", {})
@@ -431,6 +584,11 @@ async def get_weather():
 
             data = {
                 "ok": True,
+                "city": city,
+                "lat": lat,
+                "lon": lon,
+                "timezone": tz,
+                "source": "Open-Meteo",
                 "temp": round(cur.get("temperature_2m", 0), 1),
                 "apparent": round(cur.get("apparent_temperature", cur.get("temperature_2m", 0)), 1),
                 "humidity": cur.get("relative_humidity_2m"),
@@ -448,7 +606,7 @@ async def get_weather():
     except Exception as e:
         if _weather_cache["data"]:
             return _weather_cache["data"]
-        return {"ok": False, "error": str(e)}
+        return {"ok": False, "city": city, "lat": lat, "lon": lon, "error": str(e)}
 
 
 # ── Host Metrics API (已根据用户需求彻底移除本地负载功能) ─────────────
@@ -649,6 +807,8 @@ async def test_monitor(monitor_id: str, _auth: dict = Depends(require_auth)):
 @app.get("/api/config")
 async def get_config_endpoint():
     ui = db.get_config("ui", {"show_search": True, "theme": "dark", "card_style": "default"})
+    if isinstance(ui, dict):
+        ui["weather"] = _get_weather_cfg()
     port = db.get_config("port", 8980)
     nas_ip = db.get_config("nas_ip", "127.0.0.1")
     return {
@@ -663,8 +823,32 @@ async def update_config_endpoint(request: Request, _auth: dict = Depends(require
     body = await request.json()
     if "ui" in body and isinstance(body["ui"], dict):
         ui = db.get_config("ui", {})
-        ui.update(body["ui"])
+        new_ui = dict(body["ui"])
+        if isinstance(new_ui.get("weather"), dict):
+            w = new_ui["weather"]
+            w_clean = {
+                "city": str(w.get("city") or "").strip(),
+                "lat": float(w.get("lat", 31.23)),
+                "lon": float(w.get("lon", 121.47)),
+                "timezone": str(w.get("timezone") or "Asia/Shanghai").strip(),
+            }
+            db.set_config("ui.weather", w_clean)
+            new_ui["weather"] = w_clean
+            _weather_cache["ts"] = 0
+            _weather_cache["data"] = None
+        ui.update(new_ui)
         db.set_config("ui", ui)
+    if "weather" in body and isinstance(body["weather"], dict):
+        w = body["weather"]
+        w_clean = {
+            "city": str(w.get("city") or "").strip(),
+            "lat": float(w.get("lat", 31.23)),
+            "lon": float(w.get("lon", 121.47)),
+            "timezone": str(w.get("timezone") or "Asia/Shanghai").strip(),
+        }
+        db.set_config("ui.weather", w_clean)
+        _weather_cache["ts"] = 0
+        _weather_cache["data"] = None
     if "nas_ip" in body:
         db.set_config("nas_ip", str(body["nas_ip"]))
     if "port" in body:
