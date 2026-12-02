@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>NAS 服务导航 v2.7.1</title>
+  <title>NAS 服务导航 v2.7.2</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🖥️</text></svg>">
   <link rel="manifest" href="/manifest.json">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -3180,6 +3180,157 @@
       background: rgba(239, 68, 68, 0.1);
     }
 
+    /* ─── RSS 订阅抽屉与悬浮按钮 (v2.7.2) ─── */
+    .rss-fab {
+      position: fixed;
+      right: 22px;
+      bottom: 78px;
+      z-index: 850;
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: #f97316;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 6px 20px rgba(249, 115, 22, 0.35);
+      transition: transform 0.2s, box-shadow 0.2s, bottom 0.2s;
+    }
+    .rss-fab:hover {
+      transform: scale(1.07);
+      box-shadow: 0 8px 26px rgba(249, 115, 22, 0.55);
+    }
+    .rss-drawer {
+      position: fixed;
+      right: 0;
+      top: 0;
+      height: 100vh;
+      width: min(520px, 94vw);
+      background: var(--bg-card);
+      border-left: 1px solid var(--border);
+      box-shadow: -12px 0 48px rgba(0, 0, 0, 0.6);
+      transform: translateX(100%);
+      transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+      z-index: 925;
+      display: flex;
+      flex-direction: column;
+      padding: 20px 20px;
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+    }
+    .rss-drawer.open {
+      transform: translateX(0);
+    }
+    .rss-manage-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 42vh;
+      overflow-y: auto;
+    }
+    .rss-manage-box.open { display: flex; }
+    .rss-feed-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .rss-feed-tabs {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      padding-bottom: 8px;
+      margin-bottom: 8px;
+      border-bottom: 1px dashed var(--border);
+      flex-shrink: 0;
+    }
+    .rss-feed-tabs::-webkit-scrollbar { display: none; }
+    .rss-feed-tab {
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s;
+    }
+    .rss-feed-tab:hover {
+      color: var(--text-primary);
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+    .rss-feed-tab.active {
+      background: rgba(249, 115, 22, 0.2);
+      border-color: rgba(249, 115, 22, 0.55);
+      color: #fb923c;
+      font-weight: 600;
+    }
+    .rss-item-card {
+      padding: 11px 13px;
+      border-radius: 8px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .rss-item-card:hover {
+      border-color: rgba(249, 115, 22, 0.45);
+      background: rgba(255, 255, 255, 0.04);
+    }
+    .rss-item-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .rss-source-tag {
+      background: rgba(249, 115, 22, 0.14);
+      color: #fb923c;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-weight: 600;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .rss-item-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      line-height: 1.45;
+      text-decoration: none;
+    }
+    .rss-item-title:hover { color: #fb923c; }
+    .rss-item-summary {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.5;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
     body.hide-card-stats .card-stat {
       display: none !important;
     }
@@ -3844,6 +3995,17 @@
             </div>
             <label class="toggle-switch">
               <input type="checkbox" id="settingShowNotes" checked>
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
+
+          <div class="setting-item setting-row-item">
+            <div class="setting-item-header">
+              <div class="setting-label">📡 启用 RSS 订阅阅读与悬浮抽屉</div>
+              <div class="setting-desc">右下角常驻 RSS 订阅按钮，支持管理多个订阅源并弹窗阅读</div>
+            </div>
+            <label class="toggle-switch">
+              <input type="checkbox" id="settingShowRss" checked>
               <span class="toggle-slider"></span>
             </label>
           </div>
@@ -4867,6 +5029,13 @@
       curPage: 'all',
       host: {},
       notes: [],
+      rss: {
+        feeds: [],
+        items: [],
+        activeFeed: 'all',
+        errors: {},
+        loaded: false
+      },
       activeCtxSid: null,
       weather: null,
       net: {
@@ -4979,7 +5148,7 @@
       const elSetCardStats = document.getElementById('settingShowCardStats');
       if (elSetCardStats) elSetCardStats.checked = showCardStats;
 
-      // 6. 待办便签与悬浮抽屉
+      // 6. 待办便签与悬浮抽屉 + RSS 订阅阅读抽屉
       const showNotes = ui.show_notes !== false;
       const elNotesFab = document.getElementById('notesFab');
       const elNotesDrawer = document.getElementById('notesDrawer');
@@ -4987,6 +5156,17 @@
       if (!showNotes && elNotesDrawer) elNotesDrawer.classList.remove('open');
       const elSetNotes = document.getElementById('settingShowNotes');
       if (elSetNotes) elSetNotes.checked = showNotes;
+
+      const showRss = ui.show_rss !== false;
+      const elRssFab = document.getElementById('rssFab');
+      const elRssDrawer = document.getElementById('rssDrawer');
+      if (elRssFab) {
+        elRssFab.style.display = showRss ? 'flex' : 'none';
+        elRssFab.style.bottom = showNotes ? '78px' : '22px';
+      }
+      if (!showRss && elRssDrawer) elRssDrawer.classList.remove('open');
+      const elSetRss = document.getElementById('settingShowRss');
+      if (elSetRss) elSetRss.checked = showRss;
 
       // 7. 卡片右键快捷操作菜单
       const showCtx = ui.show_context_menu !== false;
@@ -7891,6 +8071,7 @@
       if (!fab || !drawer) return;
 
       fab.onclick = () => {
+        document.getElementById('rssDrawer')?.classList.remove('open');
         drawer.classList.toggle('open');
         if (drawer.classList.contains('open') && input) input.focus();
       };
@@ -7923,6 +8104,261 @@
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
             submitNote();
+          }
+        });
+      }
+    }
+
+    // ─── RSS 订阅抽屉控制器 (v2.7.2) ───
+    async function loadRssFeedsOnly() {
+      try {
+        const res = await fetch('/api/rss/feeds');
+        const d = await res.json();
+        GS.rss.feeds = d.items || [];
+        renderRssManageList();
+        renderRssTabs();
+      } catch (e) {}
+    }
+
+    async function loadRssItems(forceRefresh = false, silent = false) {
+      const listEl = document.getElementById('rssItemsList');
+      const countTitle = document.getElementById('rssCountTitle');
+      if (!silent && listEl) {
+        listEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:13px;padding:30px 10px">⏳ 正在并发拉取订阅内容...</div>`;
+      }
+      try {
+        const res = await fetch(`/api/rss/items?feed_id=${encodeURIComponent(GS.rss.activeFeed || 'all')}&refresh=${forceRefresh ? '1' : '0'}`);
+        const d = await res.json();
+        if (d.ok) {
+          GS.rss.feeds = d.feeds || [];
+          GS.rss.items = d.items || [];
+          GS.rss.errors = d.errors || {};
+          GS.rss.loaded = true;
+          renderRssManageList();
+          renderRssTabs();
+          renderRssItems();
+          if (forceRefresh && !silent) toast(`已刷新，共拉取 ${GS.rss.items.length} 条订阅文章`, 'success');
+        } else if (!silent && listEl) {
+          listEl.innerHTML = `<div style="text-align:center;color:var(--accent-red);font-size:13px;padding:30px 10px">拉取失败，请检查网络或订阅源地址</div>`;
+        }
+      } catch (err) {
+        if (!silent && listEl) {
+          listEl.innerHTML = `<div style="text-align:center;color:var(--accent-red);font-size:13px;padding:30px 10px">请求出错: ${escapeHtml(err.message)}</div>`;
+        }
+      }
+    }
+
+    function renderRssManageList() {
+      const box = document.getElementById('rssFeedsList');
+      if (!box) return;
+      const feeds = GS.rss.feeds || [];
+      if (feeds.length === 0) {
+        box.innerHTML = `<div style="font-size:11.5px;color:var(--text-muted);padding:4px 0">暂无订阅地址，例如可添加：<br>• 少数派：https://sspai.com/feed<br>• 阮一峰博客：https://www.ruanyifeng.com/blog/atom.xml</div>`;
+        return;
+      }
+      box.innerHTML = feeds.map(f => {
+        const errTip = GS.rss.errors && GS.rss.errors[f.id] ? ` <span style="color:#f59e0b" title="${escapeHtml(GS.rss.errors[f.id])}">⚠️</span>` : '';
+        return `
+          <div class="rss-feed-row" data-fid="${escapeHtml(f.id)}">
+            <input type="checkbox" class="rss-enable-cb" ${f.enabled ? 'checked' : ''} title="启用/停用此订阅源" style="cursor:pointer;accent-color:#f97316">
+            <div style="flex:1;min-width:0;overflow:hidden">
+              <div style="font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(f.title || f.url)}${errTip}</div>
+              <div style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(f.url)}</div>
+            </div>
+            <button type="button" class="note-del rss-del-btn" title="删除订阅源">✕</button>
+          </div>
+        `;
+      }).join('');
+
+      box.querySelectorAll('.rss-enable-cb').forEach(cb => {
+        cb.onchange = async (e) => {
+          const fid = e.target.closest('.rss-feed-row').getAttribute('data-fid');
+          const enabled = e.target.checked;
+          await fetch(`/api/rss/feeds/${encodeURIComponent(fid)}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ enabled })
+          });
+          await loadRssItems(false, false);
+        };
+      });
+
+      box.querySelectorAll('.rss-del-btn').forEach(btn => {
+        btn.onclick = async (e) => {
+          const fid = e.target.closest('.rss-feed-row').getAttribute('data-fid');
+          await fetch(`/api/rss/feeds/${encodeURIComponent(fid)}`, { method: 'DELETE' });
+          if (GS.rss.activeFeed === fid) GS.rss.activeFeed = 'all';
+          toast('已删除订阅源', 'info');
+          await loadRssItems(false, false);
+        };
+      });
+    }
+
+    function renderRssTabs() {
+      const tabsEl = document.getElementById('rssFeedTabs');
+      if (!tabsEl) return;
+      const enabledFeeds = (GS.rss.feeds || []).filter(f => f.enabled);
+      if (enabledFeeds.length === 0) {
+        tabsEl.innerHTML = '';
+        return;
+      }
+      const allCls = GS.rss.activeFeed === 'all' ? 'active' : '';
+      let html = `<div class="rss-feed-tab ${allCls}" data-fid="all">全部 (${enabledFeeds.length})</div>`;
+      html += enabledFeeds.map(f => {
+        const cls = GS.rss.activeFeed === f.id ? 'active' : '';
+        return `<div class="rss-feed-tab ${cls}" data-fid="${escapeHtml(f.id)}">${escapeHtml(f.title || f.url)}</div>`;
+      }).join('');
+      tabsEl.innerHTML = html;
+
+      tabsEl.querySelectorAll('.rss-feed-tab').forEach(tab => {
+        tab.onclick = () => {
+          GS.rss.activeFeed = tab.getAttribute('data-fid') || 'all';
+          renderRssTabs();
+          loadRssItems(false, false);
+        };
+      });
+    }
+
+    function renderRssItems() {
+      const listEl = document.getElementById('rssItemsList');
+      const countTitle = document.getElementById('rssCountTitle');
+      const badge = document.getElementById('rssBadge');
+      if (!listEl) return;
+
+      const feeds = GS.rss.feeds || [];
+      const items = GS.rss.items || [];
+      if (countTitle) {
+        countTitle.textContent = items.length > 0 ? `(${items.length} 篇)` : '';
+      }
+      if (badge) {
+        if (items.length > 0) {
+          badge.textContent = items.length > 99 ? '99+' : String(items.length);
+          badge.style.display = 'flex';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
+
+      if (feeds.length === 0) {
+        listEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:13px;padding:30px 10px">点击上方「⚙️ 订阅源」添加您的第一个 RSS 地址 📡</div>`;
+        return;
+      }
+      if (items.length === 0) {
+        const errKeys = Object.keys(GS.rss.errors || {});
+        const errHint = errKeys.length > 0 ? `<div style="margin-top:6px;font-size:11.5px;color:#f59e0b">部分订阅拉取异常: ${escapeHtml(GS.rss.errors[errKeys[0]])}</div>` : '';
+        listEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:13px;padding:30px 10px">暂无可显示的文章内容${errHint}</div>`;
+        return;
+      }
+
+      listEl.innerHTML = items.map((it, idx) => {
+        const safeLink = sanitizeUrl(it.link || '');
+        const linkAttr = safeLink ? `href="${escapeHtml(safeLink)}" target="_blank" rel="noopener"` : 'href="javascript:void(0)"';
+        return `
+          <div class="rss-item-card">
+            <div class="rss-item-meta">
+              <span class="rss-source-tag" title="${escapeHtml(it.feed_title || '')}">${escapeHtml(it.feed_title || 'RSS')}</span>
+              <div style="display:flex;align-items:center;gap:8px">
+                <span>${escapeHtml(it.published_at || '')}</span>
+                ${safeLink ? `<a href="javascript:void(0)" class="rss-modal-open" data-idx="${idx}" style="color:var(--accent-blue);text-decoration:none;font-size:11px" title="站内小窗阅读原文">🪟 小窗</a>` : ''}
+              </div>
+            </div>
+            <a class="rss-item-title" ${linkAttr}>${escapeHtml(it.title || '无标题')}</a>
+            ${it.summary ? `<div class="rss-item-summary">${escapeHtml(it.summary)}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('.rss-modal-open').forEach(btn => {
+        btn.onclick = (e) => {
+          e.preventDefault();
+          const it = items[Number(btn.getAttribute('data-idx'))];
+          if (it && it.link) {
+            openServiceInModal({ name: it.title || it.feed_title || 'RSS 阅读', icon: '📡' }, it.link);
+          }
+        };
+      });
+    }
+
+    function setupRssDrawer() {
+      const fab = document.getElementById('rssFab');
+      const drawer = document.getElementById('rssDrawer');
+      const closeBtn = document.getElementById('rssClose');
+      const refreshBtn = document.getElementById('rssRefreshBtn');
+      const manageToggleBtn = document.getElementById('rssManageToggleBtn');
+      const manageBox = document.getElementById('rssManageBox');
+      const addBtn = document.getElementById('rssAddFeedBtn');
+      const newTitleEl = document.getElementById('rssNewTitle');
+      const newUrlEl = document.getElementById('rssNewUrl');
+      if (!fab || !drawer) return;
+
+      fab.onclick = async () => {
+        document.getElementById('notesDrawer')?.classList.remove('open');
+        const opening = !drawer.classList.contains('open');
+        drawer.classList.toggle('open');
+        if (opening) {
+          if (!GS.rss.loaded) {
+            await loadRssItems(false, false);
+          }
+          if ((GS.rss.feeds || []).length === 0 && manageBox) {
+            manageBox.classList.add('open');
+          }
+        }
+      };
+
+      if (closeBtn) closeBtn.onclick = () => drawer.classList.remove('open');
+      if (refreshBtn) refreshBtn.onclick = () => loadRssItems(true, false);
+      if (manageToggleBtn && manageBox) {
+        manageToggleBtn.onclick = () => {
+          manageBox.classList.toggle('open');
+          if (manageBox.classList.contains('open')) newUrlEl?.focus();
+        };
+      }
+
+      const submitFeed = async () => {
+        const url = (newUrlEl?.value || '').trim();
+        const title = (newTitleEl?.value || '').trim();
+        if (!url) {
+          toast('请输入 RSS 或 Atom 订阅地址', 'warning');
+          newUrlEl?.focus();
+          return;
+        }
+        if (!url.startsWith('http://') && !url.startsWith('https://')) {
+          toast('订阅地址需以 http:// 或 https:// 开头', 'error');
+          return;
+        }
+        if (addBtn) { addBtn.disabled = true; addBtn.textContent = '订阅中...'; }
+        try {
+          const res = await fetch('/api/rss/feeds', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ title, url })
+          });
+          const d = await res.json();
+          if (res.ok && d.ok) {
+            if (newTitleEl) newTitleEl.value = '';
+            if (newUrlEl) newUrlEl.value = '';
+            if (d.error) {
+              toast(`已保存订阅源，但首次抓取提示: ${d.error}`, 'warning');
+            } else {
+              toast(`订阅成功！已抓取 ${d.fetched_count || 0} 篇文章`, 'success');
+            }
+            await loadRssItems(false, false);
+          } else {
+            toast('订阅失败: ' + (d.detail || d.error || '未知错误'), 'error');
+          }
+        } catch (err) {
+          toast('添加订阅出错: ' + err.message, 'error');
+        } finally {
+          if (addBtn) { addBtn.disabled = false; addBtn.textContent = '➕ 订阅'; }
+        }
+      };
+
+      if (addBtn) addBtn.onclick = submitFeed;
+      if (newUrlEl) {
+        newUrlEl.addEventListener('keydown', e => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            submitFeed();
           }
         });
       }
@@ -9556,6 +9992,7 @@
         show_page_tabs: document.getElementById('settingShowPageTabs')?.checked !== false,
         show_card_stats: document.getElementById('settingShowCardStats')?.checked !== false,
         show_notes: document.getElementById('settingShowNotes')?.checked !== false,
+        show_rss: document.getElementById('settingShowRss')?.checked !== false,
         show_context_menu: document.getElementById('settingShowContextMenu')?.checked !== false,
         enable_click_stats: document.getElementById('settingEnableClickStats')?.checked !== false,
         sort_mode: document.getElementById('settingSortMode')?.value || 'frequent',
@@ -10063,6 +10500,11 @@
           run: () => document.getElementById('notesFab')?.click()
         },
         {
+          kind: 'action', icon: '📡', title: '打开 / 收起 RSS 订阅阅读',
+          sub: '管理并阅读多个 RSS / Atom 订阅资讯', tag: '订阅',
+          run: () => document.getElementById('rssFab')?.click()
+        },
+        {
           kind: 'action', icon: '⚙️', title: '展开 / 收起 系统管理面板',
           sub: '配置主题、壁纸、监控与卡片', tag: '设置',
           run: () => document.getElementById('adminToggle')?.click()
@@ -10273,6 +10715,8 @@
         if (e.key === 'Escape') {
           if (cmdOverlay && cmdOverlay.classList.contains('open')) { closeCommandPalette(); return; }
           if (document.getElementById('iframeModal')?.classList.contains('open')) { closeServiceModal(); return; }
+          if (document.getElementById('rssDrawer')?.classList.contains('open')) { document.getElementById('rssDrawer').classList.remove('open'); return; }
+          if (document.getElementById('notesDrawer')?.classList.contains('open')) { document.getElementById('notesDrawer').classList.remove('open'); return; }
           if (shortcutModal && shortcutModal.classList.contains('visible')) { shortcutModal.classList.remove('visible'); return; }
           if (document.getElementById('wxDetailPopup')?.classList.contains('open')) { document.getElementById('wxDetailPopup').classList.remove('open'); return; }
           return;
@@ -10349,6 +10793,8 @@
       setInterval(loadWeather, 600000); // 10分钟刷新一次天气
       loadNotes();
       setupNotesDrawer();
+      setupRssDrawer();
+      loadRssItems(false, true);
       setupSearchShortcuts();
       setupContextMenu();
       setupCategoryEvents();
@@ -10462,6 +10908,45 @@
       </div>
       <div class="notes-list" id="notesList">
         <div style="text-align:center;color:var(--text-muted);font-size:13px;padding:30px 10px">暂无便签，写点待办吧 📝</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RSS 订阅浮动按钮与滑出抽屉 (v2.7.2) -->
+  <button class="rss-fab" id="rssFab" title="RSS 订阅阅读">
+    📡
+    <span class="notes-badge" id="rssBadge" style="display:none;background:#ea580c">0</span>
+  </button>
+  <div class="rss-drawer" id="rssDrawer">
+    <div class="notes-header">
+      <div class="notes-title">
+        <span>📡 RSS 订阅阅读</span>
+        <span id="rssCountTitle" style="font-size:12px;color:#fb923c;font-weight:normal"></span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <button class="admin-btn admin-btn-secondary" id="rssRefreshBtn" style="padding:4px 9px;font-size:12px" title="强制刷新最新订阅文章">🔄 刷新</button>
+        <button class="admin-btn admin-btn-secondary" id="rssManageToggleBtn" style="padding:4px 9px;font-size:12px" title="添加或管理多个 RSS 订阅地址">⚙️ 订阅源</button>
+        <button class="notes-close" id="rssClose" title="收起">✕</button>
+      </div>
+    </div>
+    <div class="notes-body">
+      <!-- 订阅源管理面板 -->
+      <div class="rss-manage-box" id="rssManageBox">
+        <div style="font-size:12px;font-weight:600;color:var(--text-primary)">➕ 添加新的 RSS / Atom 订阅地址</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <input type="text" id="rssNewTitle" placeholder="显示名称 (可选，留空自动识别)" style="flex:0.8;min-width:120px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,0.25);border:1px solid var(--border);color:var(--text-primary);font-size:12.5px">
+          <input type="url" id="rssNewUrl" placeholder="输入 RSS / Atom URL (如 https://.../feed)" style="flex:1.4;min-width:180px;padding:6px 10px;border-radius:6px;background:rgba(0,0,0,0.25);border:1px solid var(--border);color:var(--text-primary);font-size:12.5px">
+          <button type="button" class="admin-btn admin-btn-primary" id="rssAddFeedBtn" style="padding:6px 12px;font-size:12px;white-space:nowrap">➕ 订阅</button>
+        </div>
+        <div id="rssFeedsList" style="display:flex;flex-direction:column;gap:6px"></div>
+      </div>
+
+      <!-- 订阅源过滤标签栏 -->
+      <div class="rss-feed-tabs" id="rssFeedTabs"></div>
+
+      <!-- 文章列表 -->
+      <div class="notes-list" id="rssItemsList">
+        <div style="text-align:center;color:var(--text-muted);font-size:13px;padding:30px 10px">点击右上角「⚙️ 订阅源」添加您的第一个 RSS 地址 📡</div>
       </div>
     </div>
   </div>

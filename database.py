@@ -73,6 +73,15 @@ def init_db():
             created_at  INTEGER,
             updated_at  INTEGER
         );
+
+        CREATE TABLE IF NOT EXISTS rss_feeds (
+            id          TEXT PRIMARY KEY,
+            title       TEXT NOT NULL DEFAULT '',
+            url         TEXT NOT NULL,
+            enabled     INTEGER NOT NULL DEFAULT 1,
+            sort_order  INTEGER DEFAULT 0,
+            created_at  INTEGER
+        );
     """)
     # Migration for existing database
     try:
@@ -365,6 +374,59 @@ def update_note(note_id: str, **kwargs):
 def delete_note(note_id: str):
     conn = get_conn()
     conn.execute("DELETE FROM notes WHERE id=?", (str(note_id),))
+    conn.commit()
+
+
+# ── RSS Feeds ──────────────────────────────────────────────────────────
+
+def get_all_rss_feeds() -> list[dict]:
+    rows = get_conn().execute(
+        "SELECT * FROM rss_feeds ORDER BY sort_order ASC, created_at DESC"
+    ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_rss_feed(feed_id: str) -> dict | None:
+    row = get_conn().execute(
+        "SELECT * FROM rss_feeds WHERE id=?", (str(feed_id),)
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def add_rss_feed(feed_id: str, title: str, url: str, sort_order: int = 0):
+    conn = get_conn()
+    now = int(time.time())
+    conn.execute(
+        """INSERT INTO rss_feeds (id, title, url, enabled, sort_order, created_at)
+           VALUES (?, ?, ?, 1, ?, ?)""",
+        (str(feed_id), str(title or "").strip(), str(url).strip(), int(sort_order), now),
+    )
+    conn.commit()
+
+
+def update_rss_feed(feed_id: str, **kwargs):
+    conn = get_conn()
+    allowed = {"title", "url", "enabled", "sort_order"}
+    sets, vals = [], []
+    for k, v in kwargs.items():
+        if k in allowed:
+            if k in ("enabled", "sort_order"):
+                v = int(v)
+            else:
+                v = str(v).strip()
+            sets.append(f"{k}=?")
+            vals.append(v)
+    if sets:
+        vals.append(str(feed_id))
+        conn.execute(
+            f"UPDATE rss_feeds SET {', '.join(sets)} WHERE id=?", vals
+        )
+        conn.commit()
+
+
+def delete_rss_feed(feed_id: str):
+    conn = get_conn()
+    conn.execute("DELETE FROM rss_feeds WHERE id=?", (str(feed_id),))
     conn.commit()
 
 

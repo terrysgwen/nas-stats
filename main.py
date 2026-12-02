@@ -4,11 +4,13 @@ All configuration and services are persisted in SQLite (database.py).
 Monitors are dynamically discovered and instantiated from monitors package.
 """
 
-__version__ = "2.7.1"
+__version__ = "2.7.2"
 
 import asyncio
 import base64
 from collections import OrderedDict
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import glob
 import json
 import os
@@ -17,6 +19,7 @@ import re
 import threading
 import time
 from urllib.parse import urljoin, urlparse
+import xml.etree.ElementTree as ET
 import html as html_lib
 import ipaddress
 import logging
@@ -2380,6 +2383,320 @@ async def update_note_endpoint(nid: str, request: Request, _auth: dict = Depends
 async def delete_note_endpoint(nid: str, request: Request, _auth: dict = Depends(require_auth)):
     db.delete_note(nid)
     return {"ok": True}
+
+
+# ── RSS Feeds Subscription API (RSS 订阅阅读) ─────────────────────────
+
+_rss_cache: dict[str, dict] = {}
+RSS_CACHE_TTL = 300
+
+
+def _local_tag(tag: str) -> str:
+    if not tag:
+        return ""
+    if "}" in tag:
+        return tag.split("}", 1)[1].lower()
+    return tag.lower()
+
+
+def _strip_html(raw: str, max_len: int = 160) -> str:
+    if not raw:
+        return ""
+    text = html_lib.unescape(raw)
+    text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", text, flags=re.S | re.I)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) > max_len:
+        return text[:max_len].rstrip() + "..."
+    return text
+
+
+def _parse_rss_time(raw: str) -> tuple[int, str]:
+    s = (raw or "").strip()
+    if not s:
+        return 0, ""
+    dt = None
+    try:
+        dt = parsedate_to_datetime(s)
+    except Exception:
+        pass
+    if dt is None:
+        try:
+            iso = s.replace("Z", "+00:00")
+            dt = datetime.fromisoformat(iso)
+        except Exception:
+            pass
+    if dt is None:
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%Y/%m/%d %H:%M:%S", "%Y/%m/%d"):
+            try:
+                dt = datetime.strptime(s[:19], fmt)
+                break
+            except Exception:
+                continue
+    if dt is None:
+        return 0, s[:16]
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    ts = int(dt.timestamp())
+    local_dt = dt.astimezone()
+    return ts, local_dt.strftime("%m-%d %H:%M")
+
+
+def _child_text(elem: ET.Element, names: tuple[str, ...]) -> str:
+    for child in elem:
+        lt = _local_tag(child.tag)
+        if lt in names:
+            txt = "".join(child.itertext()).strip()
+            if txt:
+                return txt
+    return ""
+
+
+def _parse_feed_bytes(raw_bytes: bytes, feed_url: str, custom_title: str = "") -> tuple[str, list[dict]]:
+    text_data = raw_bytes.decode("utf-8", errors="replace").lstrip("\ufeff \t\r\n")
+    channel_title = custom_title.strip()
+    items: list[dict] = []
+
+    # 1. 尝试 JSON Feed 兼容
+    if text_data.startswith("{"):
+        j = json.loads(text_data)
+        if not channel_title:
+            channel_title = str(j.get("title") or "").strip()
+        for it in (j.get("items") or [])[:40]:
+            pub_raw = str(it.get("date_published") or it.get("date_modified") or "")
+            ts, pub_fmt = _parse_rss_time(pub_raw)
+            link = str(it.get("url") or it.get("external_url") or "").strip()
+            if link and not link.startswith(("http://", "https://")):
+                link = urljoin(feed_url, link)
+            summary = _strip_html(str(it.get("summary") or it.get("content_text") or it.get("content_html") or ""))
+            items.append({
+                "title": _strip_html(str(it.get("title") or "无标题"), 200),
+                "link": link,
+                "summary": summary,
+                "published_ts": ts,
+                "published_at": pub_fmt,
+            })
+        return channel_title or urlparse(feed_url).netloc, items
+
+    # 2. XML (RSS 2.0 / RSS 1.0 RDF / Atom)
+    safe_xml = re.sub(r"<!DOCTYPE[^>]*>|<!ENTITY[^>]*>", "", text_data, flags=re.I)
+    root = ET.fromstring(safe_xml)
+    root_tag = _local_tag(root.tag)
+
+    if root_tag == "feed":
+        # Atom 格式
+        if not channel_title:
+            channel_title = _strip_html(_child_text(root, ("title",)), 80)
+        for entry in root:
+            if _local_tag(entry.tag) != "entry":
+                continue
+            title = _strip_html(_child_text(entry, ("title",)), 200) or "无标题"
+            link = ""
+            for child in entry:
+                if _local_tag(child.tag) == "link":
+                    href = (child.attrib.get("href") or "").strip()
+                    rel = (child.attrib.get("rel") or "alternate").lower()
+                    if href and (rel == "alternate" or not link):
+                        link = href
+                        if rel == "alternate":
+                            break
+            if link and not link.startswith(("http://", "https://")):
+                link = urljoin(feed_url, link)
+            pub_raw = _child_text(entry, ("published", "updated", "date"))
+            ts, pub_fmt = _parse_rss_time(pub_raw)
+            summary = _strip_html(_child_text(entry, ("summary", "content", "description")))
+            items.append({
+                "title": title,
+                "link": link,
+                "summary": summary,
+                "published_ts": ts,
+                "published_at": pub_fmt,
+            })
+    else:
+        # RSS 2.0 (<rss><channel>) 或 RDF (<rdf:RDF>)
+        channel = None
+        for child in root:
+            if _local_tag(child.tag) == "channel":
+                channel = child
+                break
+        if channel is not None and not channel_title:
+            channel_title = _strip_html(_child_text(channel, ("title",)), 80)
+
+        item_nodes = []
+        if channel is not None:
+            item_nodes.extend([c for c in channel if _local_tag(c.tag) == "item"])
+        if not item_nodes:
+            item_nodes.extend([c for c in root if _local_tag(c.tag) == "item"])
+
+        for node in item_nodes[:50]:
+            title = _strip_html(_child_text(node, ("title",)), 200) or "无标题"
+            link = _child_text(node, ("link", "guid")).strip()
+            if link and not link.startswith(("http://", "https://")):
+                link = urljoin(feed_url, link)
+            pub_raw = _child_text(node, ("pubdate", "date", "published", "updated"))
+            ts, pub_fmt = _parse_rss_time(pub_raw)
+            summary = _strip_html(_child_text(node, ("description", "encoded", "summary", "content")))
+            items.append({
+                "title": title,
+                "link": link,
+                "summary": summary,
+                "published_ts": ts,
+                "published_at": pub_fmt,
+            })
+
+    return channel_title or urlparse(feed_url).netloc, items[:40]
+
+
+async def _fetch_single_rss_feed(feed: dict, force_refresh: bool = False) -> dict:
+    fid = feed["id"]
+    url = (feed.get("url") or "").strip()
+    custom_title = (feed.get("title") or "").strip()
+    now = time.time()
+
+    cached = _rss_cache.get(fid)
+    if (
+        not force_refresh
+        and cached
+        and cached.get("url") == url
+        and now - cached.get("ts", 0) < RSS_CACHE_TTL
+    ):
+        # 使用用户最新标题覆盖显示
+        eff_title = custom_title or cached.get("channel_title") or urlparse(url).netloc
+        items = [dict(it, feed_id=fid, feed_title=eff_title) for it in cached.get("items", [])]
+        return {
+            "feed_id": fid,
+            "channel_title": eff_title,
+            "items": items,
+            "error": cached.get("error"),
+        }
+
+    try:
+        safe_url = validate_proxy_url(url, allow_private=True)
+        async with httpx.AsyncClient(
+            timeout=10.0,
+            verify=False,
+            follow_redirects=True,
+            headers={
+                "User-Agent": f"nas-stats/{__version__} RSS-Reader",
+                "Accept": "application/rss+xml, application/atom+xml, application/xml, application/json, text/xml;q=0.9, */*;q=0.8",
+            },
+        ) as cli:
+            resp = await cli.get(safe_url)
+            resp.raise_for_status()
+            detected_title, parsed_items = _parse_feed_bytes(resp.content, safe_url, "")
+            if not custom_title and detected_title:
+                db.update_rss_feed(fid, title=detected_title)
+            eff_title = custom_title or detected_title or urlparse(safe_url).netloc
+            _rss_cache[fid] = {
+                "ts": now,
+                "url": url,
+                "channel_title": detected_title,
+                "items": parsed_items,
+                "error": None,
+            }
+            return {
+                "feed_id": fid,
+                "channel_title": eff_title,
+                "items": [dict(it, feed_id=fid, feed_title=eff_title) for it in parsed_items],
+                "error": None,
+            }
+    except Exception as exc:
+        err_msg = str(exc) or "拉取失败"
+        if cached and cached.get("items"):
+            eff_title = custom_title or cached.get("channel_title") or urlparse(url).netloc
+            return {
+                "feed_id": fid,
+                "channel_title": eff_title,
+                "items": [dict(it, feed_id=fid, feed_title=eff_title) for it in cached["items"]],
+                "error": err_msg,
+            }
+        return {
+            "feed_id": fid,
+            "channel_title": custom_title or urlparse(url).netloc,
+            "items": [],
+            "error": err_msg,
+        }
+
+
+@app.get("/api/rss/feeds")
+async def list_rss_feeds_endpoint():
+    return {"items": db.get_all_rss_feeds()}
+
+
+@app.post("/api/rss/feeds")
+async def create_rss_feed_endpoint(request: Request, _auth: dict = Depends(require_auth)):
+    body = await request.json()
+    raw_url = str(body.get("url") or "").strip()
+    safe_url = validate_proxy_url(raw_url, allow_private=True)
+    title = str(body.get("title") or "").strip()
+    fid = str(uuid.uuid4())
+    feeds = db.get_all_rss_feeds()
+    db.add_rss_feed(fid, title, safe_url, sort_order=len(feeds))
+    _rss_cache.pop(fid, None)
+
+    feed_obj = db.get_rss_feed(fid)
+    res = await _fetch_single_rss_feed(feed_obj, force_refresh=True)
+    updated_feed = db.get_rss_feed(fid)
+    return {
+        "ok": True,
+        "id": fid,
+        "feed": updated_feed,
+        "fetched_count": len(res.get("items", [])),
+        "error": res.get("error"),
+    }
+
+
+@app.post("/api/rss/feeds/{fid}")
+async def update_rss_feed_endpoint(fid: str, request: Request, _auth: dict = Depends(require_auth)):
+    body = await request.json()
+    updates = {}
+    if "title" in body:
+        updates["title"] = str(body["title"] or "").strip()
+    if "url" in body:
+        updates["url"] = validate_proxy_url(str(body["url"] or "").strip(), allow_private=True)
+    if "enabled" in body:
+        updates["enabled"] = int(bool(body["enabled"]))
+    if "sort_order" in body:
+        updates["sort_order"] = int(body["sort_order"])
+    if updates:
+        db.update_rss_feed(fid, **updates)
+        _rss_cache.pop(fid, None)
+    return {"ok": True}
+
+
+@app.delete("/api/rss/feeds/{fid}")
+async def delete_rss_feed_endpoint(fid: str, request: Request, _auth: dict = Depends(require_auth)):
+    db.delete_rss_feed(fid)
+    _rss_cache.pop(fid, None)
+    return {"ok": True}
+
+
+@app.get("/api/rss/items")
+async def list_rss_items_endpoint(feed_id: str = "all", refresh: bool = False):
+    feeds = db.get_all_rss_feeds()
+    if feed_id and feed_id != "all":
+        target_feeds = [f for f in feeds if f["id"] == feed_id]
+    else:
+        target_feeds = [f for f in feeds if f.get("enabled", 1)]
+
+    if not target_feeds:
+        return {"ok": True, "feeds": feeds, "items": [], "errors": {}}
+
+    results = await asyncio.gather(*[_fetch_single_rss_feed(f, force_refresh=refresh) for f in target_feeds])
+    all_items: list[dict] = []
+    errors: dict[str, str] = {}
+    for r in results:
+        all_items.extend(r.get("items") or [])
+        if r.get("error"):
+            errors[r["feed_id"]] = r["error"]
+
+    all_items.sort(key=lambda x: x.get("published_ts", 0), reverse=True)
+    return {
+        "ok": True,
+        "feeds": db.get_all_rss_feeds(),
+        "items": all_items[:120],
+        "errors": errors,
+    }
 
 
 # ── Discovery & Scans ───────────────────────────────────────────────
